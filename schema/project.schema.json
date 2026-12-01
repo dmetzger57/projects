@@ -12,6 +12,8 @@
     "created": {"type": ["string", "null"], "format": "date"},
     "closed": {"type": ["string", "null"], "format": "date"},
     "tags": {"type": "array", "items": {"type": "string"}},
+    "pinned": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9]+$"},
+               "description": "0 - Week only: link ids of the pinned tasks, in list order (see SPEC.md)"},
     "goals": {
       "type": "array",
       "items": {

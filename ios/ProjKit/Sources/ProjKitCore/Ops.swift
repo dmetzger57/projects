@@ -189,6 +189,7 @@ public enum Ops {
         q.document!.body = ReadmeBody.addNote(q.document!.body, text: "Project closed", date: ISODate.string())
         try ws.save(q)
         try ws.fs.move(p.url, to: dst)
+        try pruneWeek(ws)                    // its tasks leave the Week list
         return ws.load(dst)
     }
 
@@ -223,9 +224,14 @@ public enum Ops {
 
     // MARK: tasks (## Tasks checklist in the body)
 
-    /// Adds an open task above the done ones.
+    /// Adds an open task above the done ones. One added to Today gets a link id and goes on the Week
+    /// list too; one added to Week gets an id (so it can be pinned). Mirrors projkit `add_task(…, ws)`.
     public static func addTask(_ ws: Workspace, _ p: Project, _ text: String) throws {
-        try editBody(ws, p) { body in try settleLast(try ReadmeBody.addTask(body, text: text)) }
+        let id = ws.isToday(p) || ws.isWeek(p) ? newTaskID() : nil
+        try editBody(ws, p) { body in try settleLast(try ReadmeBody.addTask(body, text: text, linkID: id)) }
+        if let id, ws.isToday(p), let t = try fresh(ws, p).tasks.first(where: { $0.linkID == id }) {
+            try addToWeek(ws, text: t.text, id: id)
+        }
     }
 
     /// Ticks or unticks a task, and every linked copy (Today <-> its project). A ticked task moves
@@ -236,6 +242,7 @@ public enum Ops {
         try editBody(ws, p) { try ReadmeBody.settleTask(try ReadmeBody.setTask($0, index: index, done: done), index: index).body }
         if done { try completeIfAllDone(ws, p) }
         if let id { try syncTaskDone(ws, id: id, done: done, skip: p.url) }
+        if done { try pruneWeek(ws) }        // done tasks leave the Week list
     }
 
     /// Once every task is ticked, the project becomes "completed-on-hold". Today, the Archive and
@@ -243,7 +250,7 @@ public enum Ops {
     @discardableResult
     static func completeIfAllDone(_ ws: Workspace, _ p: Project) throws -> Bool {
         let q = try fresh(ws, p)
-        guard !ws.isToday(q), !ws.isArchive(q), !["closed", completedOnHold].contains(q.status),
+        guard !ws.isList(q), !["closed", completedOnHold].contains(q.status),
               !q.tasks.isEmpty, q.tasks.allSatisfy(\.done) else { return false }
         _ = try setKeys(ws, q, [("status", .string(completedOnHold))])
         return true
@@ -272,9 +279,9 @@ public enum Ops {
         return ws.load(ws.todayDir)
     }
 
-    /// Everything a task link can point into: all projects (closed too) plus Today and the Archive.
+    /// Everything a task link can point into: all projects (closed too) plus Today, Week and the Archive.
     static func linkedProjects(_ ws: Workspace) -> [Project] {
-        (ws.projects() + [ws.today(), ws.archive()].compactMap { $0 }).filter { $0.document != nil }
+        (ws.projects() + [ws.today(), ws.week(), ws.archive()].compactMap { $0 }).filter { $0.document != nil }
     }
 
     static func syncTaskDone(_ ws: Workspace, id: String, done: Bool, skip: URL?) throws {
@@ -308,6 +315,7 @@ public enum Ops {
             if t.done { b = try ReadmeBody.setTask(b, index: ReadmeBody.tasks(b).count - 1, done: true) }
             return try settleLast(b)
         }
+        if !t.done { try addToWeek(ws, text: t.text, id: id) }   // what's on for today is on for this week
         return true
     }
 
@@ -319,6 +327,167 @@ public enum Ops {
         guard !done.isEmpty else { return 0 }
         try editBody(ws, today) { body in try done.reversed().reduce(body) { try ReadmeBody.removeTask($0, index: $1) } }
         return done.count
+    }
+
+    // MARK: Week list — mirrors projkit/ops.py (ensure_week, copy_to_week, prune_week, pin_week_task, …)
+    // Works like Today, plus: whatever goes into Today goes here too; a task leaves Week once it's done,
+    // archived, deleted from its project or its project is closed; tasks can be pinned to the top
+    // (`pinned:` link ids in the front matter, always quoted, in the same order as the tasks).
+
+    static let weekReadme = "---\nformat: 1\ntitle: Week\narea: Week\nstatus: active\n---\n\n## Tasks\n"
+
+    public enum WeekSort: String, CaseIterable, Sendable { case project, name }
+
+    @discardableResult
+    public static func ensureWeek(_ ws: Workspace) throws -> Project {
+        if let w = ws.week() { return w }
+        if !ws.fs.isDirectory(ws.weekDir) { try ws.fs.createDirectory(ws.weekDir) }
+        let readme = ws.weekDir.appendingPathComponent(readmeName)
+        if !ws.fs.exists(readme) { try ws.fs.writeText(weekReadme, to: readme) }
+        return ws.load(ws.weekDir)
+    }
+
+    /// Link ids of the pinned Week tasks.
+    public static func weekPinned(_ w: Project?) -> [String] {
+        w?.document?.frontMatter["pinned"]?.list?.compactMap(\.string) ?? []
+    }
+
+    static func pinnedValue(_ ids: [String]) -> YAMLValue { .list(ids.map { .scalar($0, quoted: true) }) }
+
+    /// `pins` that are on the list, in task order.
+    static func pinnedInOrder(_ w: Project, _ pins: [String]) -> [String] {
+        let set = Set(pins)
+        return w.tasks.compactMap(\.linkID).filter(set.contains)
+    }
+
+    static func addToWeek(_ ws: Workspace, text: String, id: String) throws {
+        let w = try ensureWeek(ws)
+        guard !w.tasks.contains(where: { $0.linkID == id }) else { return }
+        try editBody(ws, w) { try settleLast(try ReadmeBody.addTask($0, text: text, linkID: id)) }
+    }
+
+    /// Copies a task (of a project, or of Today) onto the Week list, linked so done state stays in step.
+    /// Returns false when it was already there.
+    @discardableResult
+    public static func copyToWeek(_ ws: Workspace, _ p: Project, index: Int) throws -> Bool {
+        guard !ws.isWeek(p), !ws.isArchive(p) else { throw OpError("only tasks of a project or of Today can go on the Week list") }
+        let tasks = try fresh(ws, p).tasks
+        guard tasks.indices.contains(index) else { throw OpError("no task #\(index + 1)") }
+        let t = tasks[index]
+        guard !t.done else { throw OpError("“\(t.text)” is already done") }
+        let id = t.linkID ?? newTaskID()
+        if t.linkID == nil { try editBody(ws, p) { try ReadmeBody.setTaskID($0, index: index, id: id) } }
+        if ws.week()?.tasks.contains(where: { $0.linkID == id }) == true { return false }
+        try addToWeek(ws, text: t.text, id: id)
+        return true
+    }
+
+    static func dropFromWeek(_ ws: Workspace, ids: Set<String>) throws {
+        guard let w = ws.week(), w.document != nil, !ids.isEmpty else { return }
+        try removeWeekTasks(ws, w, w.tasks.filter { $0.linkID.map(ids.contains) ?? false }.map(\.index))
+    }
+
+    @discardableResult
+    static func removeWeekTasks(_ ws: Workspace, _ w: Project, _ drop: [Int]) throws -> Int {
+        let left = Set(w.tasks.filter { !drop.contains($0.index) }.compactMap(\.linkID))
+        let pins = weekPinned(w)
+        let kept = pins.filter(left.contains)
+        guard !drop.isEmpty || kept != pins else { return 0 }
+        var q = try fresh(ws, w)
+        q.document!.body = try drop.sorted().reversed().reduce(q.document!.body) { try ReadmeBody.removeTask($0, index: $1) }
+        if kept != pins { q.document!.frontMatter.set("pinned", pinnedValue(kept)) }
+        try ws.save(q)
+        return drop.count
+    }
+
+    /// Takes finished tasks off the Week list: done ones, and copies whose original is done, archived
+    /// or in a closed project. Returns how many.
+    @discardableResult
+    public static func pruneWeek(_ ws: Workspace) throws -> Int {
+        guard let w = ws.week(), w.document != nil else { return 0 }
+        var ended = Set<String>()
+        for q in ws.projects() + [ws.today(), ws.archive()].compactMap({ $0 }) where q.document != nil {
+            let gone = ws.isArchive(q) || q.status == "closed" || ws.isInClosed(q)
+            for t in q.tasks { if let id = t.linkID, gone || t.done { ended.insert(id) } }
+        }
+        return try removeWeekTasks(ws, w, w.tasks.filter { $0.done || ($0.linkID.map(ended.contains) ?? false) }.map(\.index))
+    }
+
+    /// Puts the tasks (with their detail lines) in `order` (old indexes, new order first).
+    static func reorderTasks(_ body: String, _ order: [Int]) throws -> String {
+        var b = body
+        var cur = Array(0..<order.count)
+        for (k, want) in order.enumerated() {
+            let j = cur.firstIndex(of: want)!
+            if j != k {
+                b = try ReadmeBody.moveTask(b, index: j, to: k)
+                cur.insert(cur.remove(at: j), at: k)
+            }
+        }
+        return b
+    }
+
+    /// Pins a Week task to the very top (or unpins it: it goes just below the pinned ones).
+    public static func pinWeekTask(_ ws: Workspace, index: Int, pinned: Bool = true) throws {
+        var w = try fresh(ws, try ensureWeek(ws))
+        guard w.tasks.indices.contains(index) else { throw OpError("no task #\(index + 1)") }
+        var body = w.document!.body
+        let id = w.tasks[index].linkID ?? newTaskID()
+        if w.tasks[index].linkID == nil { body = try ReadmeBody.setTaskID(body, index: index, id: id) }
+        let others = pinnedInOrder(w, weekPinned(w)).filter { $0 != id }
+        body = try ReadmeBody.moveTask(body, index: index, to: pinned ? 0 : others.count)
+        w.document!.body = body
+        w.document!.frontMatter.set("pinned", pinnedValue(pinned ? [id] + others : others))
+        try ws.save(w)
+    }
+
+    /// Moves a Week task to index `to`, kept within its group: pinned tasks stay on top.
+    public static func moveWeekTask(_ ws: Workspace, from: Int, to: Int) throws {
+        var w = try fresh(ws, try ensureWeek(ws))
+        guard w.tasks.indices.contains(from) else { throw OpError("no task #\(from + 1)") }
+        let pins = pinnedInOrder(w, weekPinned(w))
+        let isPinned = w.tasks[from].linkID.map(pins.contains) ?? false
+        let (lo, hi) = isPinned ? (0, pins.count - 1) : (pins.count, w.tasks.count - 1)
+        w.document!.body = try ReadmeBody.moveTask(w.document!.body, index: from, to: max(lo, min(to, hi)))
+        if isPinned { w.document!.frontMatter.set("pinned", pinnedValue(pinnedInOrder(w, pins))) }
+        try ws.save(w)
+    }
+
+    /// Link id -> where it came from, as Today and Week show it ("<project>", "<project> (archived)").
+    /// Mirrors projkit `today_sources` labels.
+    public static func taskSourceLabels(_ ws: Workspace) -> [String: String] {
+        var out: [String: String] = [:]
+        for q in ws.projects() where q.document != nil {
+            for t in q.tasks { if let id = t.linkID, out[id] == nil { out[id] = q.title } }
+        }
+        for t in ws.archive()?.tasks ?? [] {
+            if let id = t.linkID, out[id] == nil { out[id] = "\(t.archivedFrom ?? "Archive") (archived)" }
+        }
+        return out
+    }
+
+    /// Sorts the Week tasks below the pinned ones: by project (then the list's order; tasks of no
+    /// project last) or by name. Pinned tasks keep their places.
+    public static func sortWeek(_ ws: Workspace, by: WeekSort) throws {
+        let w = try fresh(ws, try ensureWeek(ws))
+        let pins = Set(weekPinned(w))
+        let src = taskSourceLabels(ws)
+        func isPinned(_ t: ProjectTask) -> Bool { t.linkID.map(pins.contains) ?? false }
+        func less(_ a: ProjectTask, _ b: ProjectTask) -> Bool {
+            switch by {
+            case .name:
+                let (x, y) = (a.text.lowercased(), b.text.lowercased())
+                return x != y ? x < y : a.index < b.index
+            case .project:
+                let (x, y) = (a.linkID.flatMap { src[$0] } ?? "", b.linkID.flatMap { src[$0] } ?? "")
+                if x.isEmpty != y.isEmpty { return !x.isEmpty }
+                let (cx, cy) = (x.lowercased(), y.lowercased())
+                return cx != cy ? cx < cy : a.index < b.index
+            }
+        }
+        let order = w.tasks.filter(isPinned).map(\.index) + w.tasks.filter { !isPinned($0) }.sorted(by: less).map(\.index)
+        let body = try reorderTasks(w.document!.body, order)
+        if body != w.document!.body { try editBody(ws, w) { _ in body } }
     }
 
     // MARK: Archive — mirrors projkit/ops.py (archive_task, restore_task, filter_archived, …)
@@ -339,7 +508,7 @@ public enum Ops {
     /// Moves a task (with its notes and attachments) from its project to the Archive, recording the
     /// project and the date. Its Today link id is kept.
     public static func archiveTask(_ ws: Workspace, _ p: Project, index: Int, date: String = ISODate.string()) throws {
-        guard !ws.isToday(p), !ws.isArchive(p) else { throw OpError("only tasks in a project can be archived") }
+        guard !ws.isList(p) else { throw OpError("only tasks in a project can be archived") }
         let q = try fresh(ws, p)
         let block = try ReadmeBody.taskBlock(q.document!.body, index: index)
         let a = try ensureArchive(ws)
@@ -351,6 +520,7 @@ public enum Ops {
         }                                    // written before the original is removed: never lost
         try movePhotos(ws, photos, from: q.url, to: a.url)
         try editBody(ws, q) { try ReadmeBody.removeTask($0, index: index) }
+        try pruneWeek(ws)                    // an archived task leaves the Week list
     }
 
     /// Archived tasks, optionally only from `project` (folder name, case-insensitive) or archived on or
@@ -411,7 +581,7 @@ public enum Ops {
     /// Moves a task (with its notes, attachments and photo files) to another project's task list (above
     /// its done tasks when open). Its Today link id is kept, so a copy in Today keeps syncing. Mirrors projkit `move_task_to`.
     public static func moveTaskTo(_ ws: Workspace, _ p: Project, index: Int, to dest: Project) throws {
-        guard ![p, dest].contains(where: { ws.isToday($0) || ws.isArchive($0) }) else {
+        guard ![p, dest].contains(where: { ws.isList($0) }) else {
             throw OpError("tasks can only be moved between projects")
         }
         guard p.url.standardizedFileURL != dest.url.standardizedFileURL else {
@@ -451,12 +621,15 @@ public enum Ops {
         try editBody(ws, p) { try ReadmeBody.moveTask($0, index: from, to: to) }
     }
 
-    /// Deletes a task with its notes and attachment links; its photo files are deleted too.
+    /// Deletes a task with its notes and attachment links; its photo files are deleted too. A project
+    /// task's copy on the Week list goes too.
     public static func removeTask(_ ws: Workspace, _ p: Project, index: Int) throws {
         let q = try fresh(ws, p)
         let photos = q.tasks.indices.contains(index) ? q.tasks[index].photos.map(\.path) : []
+        let id = q.tasks.indices.contains(index) ? q.tasks[index].linkID : nil
         try editBody(ws, q) { try ReadmeBody.removeTask($0, index: index) }
         try deleteUnreferencedPhotos(ws, q, photos)
+        if let id, !ws.isList(q) { try dropFromWeek(ws, ids: [id]) }
     }
 
     // MARK: photos (files in the project's Photos/ folder; Proj creates them, so removing deletes the file)

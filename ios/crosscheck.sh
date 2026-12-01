@@ -50,7 +50,12 @@ def task(q, text):                                       # a project task by its
     return next(t for t in Project.load(q.dir).tasks if t["text"] == text)
 m = mine()                                               # Today written by Swift (among any real tasks)
 assert {x: t["done"] for x, (_, t) in m.items()} == {MINE[0]: False, MINE[1]: True, MINE[2]: False}, ws.today().tasks
-assert m[MINE[0]][1]["id"] == p.tasks[0]["id"] and m[MINE[1]][1]["id"] == p.tasks[2]["id"] and m[MINE[2]][1]["id"] is None
+assert m[MINE[0]][1]["id"] == p.tasks[0]["id"] and m[MINE[1]][1]["id"] == p.tasks[2]["id"] and m[MINE[2]][1]["id"]
+w = ops.week_list(ws)                                    # Week written by Swift: Today's new task, pinned on top
+assert w.tasks[0]["text"] == MINE[2] and w.tasks[0]["id"] == m[MINE[2]][1]["id"], w.tasks
+assert ops.week_pinned(w)[0] == m[MINE[2]][1]["id"] and MINE[0] not in [t["text"] for t in w.tasks], w.tasks
+ops.pin_week_task(ws, "1", False)                        # Python unpins what Swift pinned
+assert m[MINE[2]][1]["id"] not in ops.week_pinned(ws.week())
 ops.set_task(ws.today(), str(m[MINE[0]][0]), True, ws)   # Python ticks Swift's copy -> original ticks
 assert task(p, MINE[0])["done"] is True
 assert Project.load(p.dir).tasks[-1]["text"] == MINE[0]  # ... and settles at the bottom

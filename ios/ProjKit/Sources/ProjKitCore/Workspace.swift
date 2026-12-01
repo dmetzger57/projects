@@ -5,6 +5,8 @@ public let closedDirName = "2 - Closed"
 public let backlogFileName = "0 - Idea Backlog.md"
 /// The Today list: a project outside the areas (same folder name as projkit TODAY_DIR).
 public let todayDirName = "0 - Today"
+/// The Week list: what matters this week (same folder name as projkit WEEK_DIR).
+public let weekDirName = "0 - Week"
 /// Archived tasks from every project (same folder name as projkit ARCHIVE_DIR).
 public let archiveDirName = "0 - Archive"
 /// Optional receipts folder inside the projects root (for people without ~/Documents/Receipts).
@@ -32,6 +34,17 @@ public struct Workspace: Sendable {
     }
 
     public func isToday(_ p: Project) -> Bool { p.url.standardizedFileURL == todayDir.standardizedFileURL }
+
+    public var weekDir: URL { root.appendingPathComponent(weekDirName) }
+
+    public func week() -> Project? {
+        fs.exists(weekDir.appendingPathComponent(readmeName)) ? load(weekDir) : nil
+    }
+
+    public func isWeek(_ p: Project) -> Bool { p.url.standardizedFileURL == weekDir.standardizedFileURL }
+
+    /// Today, Week or the Archive: task lists outside the areas, not projects.
+    public func isList(_ p: Project) -> Bool { isToday(p) || isWeek(p) || isArchive(p) }
 
     public var archiveDir: URL { root.appendingPathComponent(archiveDirName) }
 

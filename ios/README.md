@@ -7,6 +7,10 @@ without the Mac being on, and changes show up in `proj` on the Mac.
 **Setup:** an empty folder is set up for you (areas, template, Closed, backlog) · **New Area** ·
 **Today:** the day's task list: swipe right on any project's task (or long-press › Copy to Today) to
 add it; ticking it in either place ticks both; add tasks directly; Clear Done for a fresh day ·
+**Week:** the tab after Today: what matters this week. Anything added to Today lands here too; swipe right on
+a project's task › Week (or long-press › Copy to Week) to add one, or add tasks directly. Done, archived or
+deleted tasks (and those of a closed project) drop off. Swipe right › Pin (or long-press › Pin to Top) keeps a
+task on top; Sort sorts the rest by project or by name; drag or long-press › Move to reorder ·
 **Open Tasks:** next to Today, every open task of every project that isn't closed, grouped by project in
 overview order (tap a project's name to open it); tap a task's circle to mark it done (in its project and its
 Today copy; Undo appears at the top), or swipe right › Done; tap **Select** to pick tasks (or Select All per
@@ -49,7 +53,7 @@ readable column. In narrow Split View or Slide Over it falls back to the iPhone 
 ## Mac app
 
 The same app runs natively on the Mac (macOS 15+): one multiplatform SwiftUI target, not Catalyst. It has a
-sidebar (Today, Projects, Ideas, Archive) instead of tabs, the iPad's wide layout (project list, Overview
+sidebar (Today, Week, Projects, Open Tasks, Ideas, Archive) instead of tabs, the iPad's wide layout (project list, Overview
 tiles, project details), Settings in the app menu (⌘,) and View › Refresh (⌘R); it also reloads whenever you
 switch back to it. Project Files open in their usual app (Preview, Pages…) instead of Quick Look. There's no
 camera or document scanner; add photos with Choose Photo, and receipts with Choose from Photos or Choose File (Receipts section, or Actions › Add Receipt).

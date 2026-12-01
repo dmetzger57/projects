@@ -96,7 +96,8 @@ if args.count == 4, args[1] == "--mutate" {
             throw OpError("unticked, but not above the done: \(ws.load(photo.url).tasks.map(\.text))")
         }
         try Ops.moveTask(ws, ws.load(photo.url), from: 1, to: 0)
-        try Ops.addTask(ws, ws.today()!, "Call the bank")
+        try Ops.addTask(ws, ws.today()!, "Call the bank")       // goes on the Week list too
+        try Ops.pinWeekTask(ws, index: try at(ws.week()!, "Call the bank"))
         // Archive: a task with a note moves out (the rename below must follow it into the Archive)
         try Ops.addTask(ws, photo, "Archive me")                // above the done task
         try Ops.addTaskNote(ws, photo, task: 2, text: "kept with it")
@@ -375,6 +376,111 @@ test("today: copy, two-way done sync, clear") {
     var threw = false
     do { try Ops.copyToToday(ws, ws.today()!, index: 0) } catch { threw = true }
     check(threw, "can't copy Today into Today")
+}
+
+test("week: Today feeds it, finished tasks drop off (same steps as tests/test_week.py)") {
+    let ws = try tempWorkspace()
+    let p = try Ops.newProject(ws, title: "Roof", area: "House")
+    for t in ["Get quotes", "Hire roofer", "Buy tarp", "Sweep"] { try Ops.addTask(ws, p, t) }
+    func texts() -> [String] { ws.week()?.tasks.map(\.text) ?? [] }
+    func at(_ q: Project, _ text: String) -> Int { ws.load(q.url).tasks.first { $0.text == text }!.index }
+    try Ops.copyToToday(ws, ws.load(p.url), index: at(p, "Get quotes"))        // from a project, via Today
+    try Ops.addTask(ws, try Ops.ensureToday(ws), "Call bank")                  // straight into Today
+    eq(texts(), ["Get quotes", "Call bank"])
+    eq(ws.week()!.tasks.map(\.linkID), ws.today()!.tasks.map(\.linkID), "same link ids as Today")
+    eq(try Ops.copyToWeek(ws, ws.load(p.url), index: at(p, "Get quotes")), false, "no duplicates")
+    try Ops.copyToWeek(ws, ws.load(p.url), index: at(p, "Hire roofer"))       // straight from a project
+    try Ops.copyToWeek(ws, ws.load(p.url), index: at(p, "Buy tarp"))
+    try Ops.addTask(ws, ws.week()!, "Plan the week")                           // straight into Week: gets an id
+    eq(texts(), ["Get quotes", "Call bank", "Hire roofer", "Buy tarp", "Plan the week"])
+    check(ws.week()!.tasks.last!.linkID != nil, "added to Week: has an id")
+    var threw = false
+    do { try Ops.copyToWeek(ws, ws.week()!, index: 0) } catch { threw = true }
+    check(threw, "can't copy Week into Week")
+
+    try Ops.setTask(ws, ws.today()!, index: at(ws.today()!, "Get quotes"), done: true)   // done in Today: off Week
+    eq(texts(), ["Call bank", "Hire roofer", "Buy tarp", "Plan the week"])
+    eq(ws.load(p.url).tasks.last!.done, true, "and done in its project")
+    try Ops.setTask(ws, ws.week()!, index: at(ws.week()!, "Hire roofer"), done: true)     // done in Week
+    eq(texts(), ["Call bank", "Buy tarp", "Plan the week"])
+    eq(ws.load(p.url).tasks.first { $0.text == "Hire roofer" }!.done, true)
+    try Ops.removeTask(ws, ws.load(p.url), index: at(p, "Buy tarp"))                      // deleted from its project
+    eq(texts(), ["Call bank", "Plan the week"])
+    try Ops.removeTask(ws, ws.today()!, index: at(ws.today()!, "Call bank"))              // off Today: still this week's
+    eq(texts(), ["Call bank", "Plan the week"])
+    try Ops.copyToWeek(ws, ws.load(p.url), index: at(p, "Sweep"))
+    try Ops.archiveTask(ws, ws.load(p.url), index: at(p, "Sweep"))                        // archived: off the list
+    eq(texts(), ["Call bank", "Plan the week"])
+    let q = try Ops.newProject(ws, title: "Shed", area: "House")
+    try Ops.addTask(ws, q, "Fix door")
+    try Ops.copyToWeek(ws, ws.load(q.url), index: 0)
+    try Ops.close(ws, ws.load(q.url))                                                    // project closed: off the list
+    eq(texts(), ["Call bank", "Plan the week"])
+    threw = false
+    do { try Ops.copyToWeek(ws, ws.load(p.url), index: at(p, "Hire roofer")) } catch { threw = true }
+    check(threw, "done tasks don't go on it")
+    check(!ws.areas().contains(weekDirName) && !ws.projects().contains { ws.isWeek($0) }, "Week is not an area project")
+}
+
+test("week: prune catches changes made elsewhere (same steps as tests/test_week.py)") {
+    let ws = try tempWorkspace()
+    let p = try Ops.newProject(ws, title: "Roof", area: "House")
+    try Ops.addTask(ws, p, "Get quotes")
+    try Ops.copyToWeek(ws, ws.load(p.url), index: 0)
+    let readme = p.url.appendingPathComponent(readmeName)                                  // ticked by hand, no sync
+    var doc = ProjectDocument.parse(try ws.fs.readText(readme))
+    doc.body = try ReadmeBody.setTask(doc.body, index: 0, done: true)
+    try ws.fs.writeText(doc.serialize(), to: readme)
+    eq(ws.week()!.tasks.map(\.text), ["Get quotes"])
+    eq(try Ops.pruneWeek(ws), 1)
+    eq(ws.week()!.tasks.map(\.text), [])
+}
+
+test("week: pin, sort, move — identical bytes to projkit (same steps as tests/test_week.py)") {
+    let ws = try tempWorkspace()
+    var w = try Ops.ensureWeek(ws)
+    for t in ["Banana", "apple", "Cherry"] { try Ops.addTask(ws, w, t); w = ws.week()! }
+    func texts() -> [String] { ws.week()!.tasks.map(\.text) }
+    func at(_ text: String) -> Int { ws.week()!.tasks.first { $0.text == text }!.index }
+    let ids = Dictionary(uniqueKeysWithValues: w.tasks.map { ($0.text, $0.linkID!) })
+    try Ops.pinWeekTask(ws, index: at("Cherry"))
+    eq(texts(), ["Cherry", "Banana", "apple"]); eq(Ops.weekPinned(ws.week()), [ids["Cherry"]!])
+    try Ops.sortWeek(ws, by: .name)
+    eq(texts(), ["Cherry", "apple", "Banana"], "pinned ones keep their place")
+    try Ops.moveWeekTask(ws, from: at("Banana"), to: 0)
+    eq(texts(), ["Cherry", "Banana", "apple"], "can't go above a pinned task")
+    try Ops.pinWeekTask(ws, index: at("apple"))
+    eq(texts(), ["apple", "Cherry", "Banana"]); eq(Ops.weekPinned(ws.week()), [ids["apple"]!, ids["Cherry"]!])
+    try Ops.moveWeekTask(ws, from: at("Banana"), to: 0)
+    eq(texts(), ["apple", "Cherry", "Banana"], "still not above the pinned")
+    try Ops.moveWeekTask(ws, from: at("Cherry"), to: 0)
+    eq(texts(), ["Cherry", "apple", "Banana"]); eq(Ops.weekPinned(ws.week()), [ids["Cherry"]!, ids["apple"]!])
+    try Ops.pinWeekTask(ws, index: at("Cherry"), pinned: false)
+    eq(texts(), ["apple", "Cherry", "Banana"]); eq(Ops.weekPinned(ws.week()), [ids["apple"]!])
+    try Ops.setTask(ws, ws.week()!, index: at("apple"), done: true)
+    eq(texts(), ["Cherry", "Banana"]); eq(Ops.weekPinned(ws.week()), [])
+    let readme = ws.weekDir.appendingPathComponent(readmeName)
+    let text = try ws.fs.readText(readme)
+    check(text.contains("\npinned: []\n"), "empty pin list")
+
+    let pinned = "---\nformat: 1\ntitle: Week\narea: Week\nstatus: active\npinned:\n  - \"cc33cc33\"\n---\n\n## Tasks\n"
+        + "- [ ] C <!-- task:cc33cc33 -->\n- [ ] A <!-- task:aa11aa11 -->\n- [ ] B <!-- task:bb22bb22 -->\n"
+    try ws.fs.writeText(pinned.replacingOccurrences(of: "pinned:\n  - \"cc33cc33\"\n", with: ""), to: readme)
+    try Ops.pinWeekTask(ws, index: 0)
+    eq(try ws.fs.readText(readme), pinned, "same bytes as projkit writes")
+}
+
+test("week: sort by project (same steps as tests/test_week.py)") {
+    let ws = try tempWorkspace()
+    let a = try Ops.newProject(ws, title: "Zebra", area: "House")
+    let b = try Ops.newProject(ws, title: "Attic", area: "House")
+    try Ops.addTask(ws, a, "Z1")
+    try Ops.addTask(ws, b, "A1")
+    try Ops.addTask(ws, try Ops.ensureWeek(ws), "Loose")
+    try Ops.copyToWeek(ws, ws.load(a.url), index: 0)
+    try Ops.copyToWeek(ws, ws.load(b.url), index: 0)
+    try Ops.sortWeek(ws, by: .project)
+    eq(ws.week()!.tasks.map(\.text), ["A1", "Z1", "Loose"], "A–Z by project, no project last")
 }
 
 test("tasks: done tasks settle at the bottom (same steps as tests/test_today.py)") {

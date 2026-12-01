@@ -12,8 +12,9 @@
     <a class="brand" href="/">Projects</a>
     <nav>
       <a href="/today" class="{{ 'on' if nav == 'today' }}">Today</a>
-      <a href="/tasks" class="{{ 'on' if nav == 'tasks' }}">Open Tasks</a>
+      <a href="/week" class="{{ 'on' if nav == 'week' }}">Week</a>
       <a href="/" class="{{ 'on' if nav == 'projects' }}">Overview</a>
+      <a href="/tasks" class="{{ 'on' if nav == 'tasks' }}">Open Tasks</a>
       <a href="/ideas" class="{{ 'on' if nav == 'ideas' }}">Ideas</a>
       <a href="/archive" class="{{ 'on' if nav == 'archive' }}">Archive</a>
       <a href="/lint" class="{{ 'on' if nav == 'lint' }}">Health{% if issue_count %} <span class="badge">{{ issue_count }}</span>{% endif %}</a>

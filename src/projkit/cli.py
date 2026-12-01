@@ -319,11 +319,12 @@ def task_ls(project: str,
             root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
     ws = _ws(root, receipts)
     p = _pick(ws, project)
-    in_today = ops.today_ids(ws)
+    in_today, in_week = ops.today_ids(ws), ops.week_ids(ws)
     for i, t in enumerate(p.tasks, 1):
         sun = "  [yellow]☀ in Today[/]" if t["id"] in in_today else ""
+        cal = "  [magenta]📅 in Week[/]" if t["id"] in in_week else ""
         bell = f"  [cyan]⏰ {reminders.reminder_label(t['reminder'])}[/]" if t["reminder"] else ""
-        console.print(f"{i:3}. {'[green]✔[/]' if t['done'] else '☐'} {t['text']}{sun}{bell}", highlight=False)
+        console.print(f"{i:3}. {'[green]✔[/]' if t['done'] else '☐'} {t['text']}{sun}{cal}{bell}", highlight=False)
         _print_task_details(t)
     if not p.tasks:
         console.print("[dim]No tasks.[/]")
@@ -379,7 +380,8 @@ def task_mv(project: str, task: str, position: int,
 
 @task_app.command("rm")
 def task_rm(project: str, task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
-    t = _run(ops.remove_task, _pick(_ws(root, receipts), project), task)
+    ws = _ws(root, receipts)
+    t = _run(ops.remove_task, _pick(ws, project), task, ws)
     console.print(f"removed: {t['text']}", highlight=False)
 
 
@@ -407,10 +409,19 @@ def task_note_rm(project: str, task: str, note: str, root: Optional[Path] = Root
 
 @task_app.command("today")
 def task_today(project: str, task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
-    """Copy a task into the Today list (ticking either copy ticks both)."""
+    """Copy a task into the Today list (ticking either copy ticks both). It goes on the Week list too."""
     ws = _ws(root, receipts)
     t, added = _run(ops.copy_to_today, ws, _pick(ws, project), task)
-    console.print(f"[green]copied to Today:[/] {t['text']}" if added else f"already in Today: {t['text']}", highlight=False)
+    console.print(f"[green]copied to Today (and Week):[/] {t['text']}" if added else f"already in Today: {t['text']}",
+                  highlight=False)
+
+
+@task_app.command("week")
+def task_week(project: str, task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Copy a task onto the Week list (ticking either copy ticks both)."""
+    ws = _ws(root, receipts)
+    t, added = _run(ops.copy_to_week, ws, _pick(ws, project), task)
+    console.print(f"[green]copied to Week:[/] {t['text']}" if added else f"already in Week: {t['text']}", highlight=False)
 
 
 @task_app.command("remind")
@@ -502,9 +513,10 @@ def today_ls(ctx: typer.Context, root: Optional[Path] = RootOpt, receipts: Optio
 
 @today_app.command("add")
 def today_add(text: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
-    t = _today(_ws(root, receipts))
-    _run(ops.add_task, t, text)
-    console.print(f"[green]added to Today:[/] {text}", highlight=False)
+    """Add a task to Today (it goes on the Week list too)."""
+    ws = _ws(root, receipts)
+    _run(ops.add_task, _today(ws), text, ws)
+    console.print(f"[green]added to Today (and Week):[/] {text}", highlight=False)
 
 
 @today_app.command("copy")
@@ -540,6 +552,100 @@ def today_clear(root: Optional[Path] = RootOpt, receipts: Optional[Path] = Recei
     """Remove ticked-off tasks from Today (start a fresh day)."""
     n = ops.clear_today_done(_ws(root, receipts))
     console.print(f"cleared {n} done task{'s' if n != 1 else ''} from Today")
+
+
+week_app = typer.Typer(invoke_without_command=True,
+                       help="The Week list: what matters this week (refer to a task by number or text). "
+                            "Tasks added to Today land here too; done, archived or deleted ones drop off.")
+app.add_typer(week_app, name="week")
+
+
+@week_app.callback()
+def week_ls(ctx: typer.Context, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Show the Week list (📌 pinned first, then each copied task's project; ☀ = also in Today)."""
+    if ctx.invoked_subcommand:
+        return
+    _print_week(_ws(root, receipts))
+
+
+def _print_week(ws: Workspace) -> None:
+    w = ops.week_list(ws)
+    src, in_today, pins = ops.today_sources(ws), ops.today_ids(ws), set(ops.week_pinned(w))
+    for i, x in enumerate(w.tasks, 1):
+        pin = "📌 " if x["id"] in pins else ""
+        from_ = f"  [dim]· {src[x['id']][0]}[/]" if x["id"] in src else ""
+        sun = "  [yellow]☀ in Today[/]" if x["id"] in in_today else ""
+        console.print(f"{i:3}. ☐ {pin}{x['text']}{from_}{sun}", highlight=False)
+    if not w.tasks:
+        console.print("[dim]Nothing in Week yet. Add with `proj week add`, `proj task week <project> <task>`, "
+                      "or anything you add to Today.[/]")
+
+
+@week_app.command("add")
+def week_add(text: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Add a task straight to the Week list."""
+    ws = _ws(root, receipts)
+    _run(ops.add_task, ops.ensure_week(ws), text, ws)
+    console.print(f"[green]added to Week:[/] {text}", highlight=False)
+
+
+@week_app.command("copy")
+def week_copy(project: str, task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Copy a project's task onto the Week list (same as `proj task week`)."""
+    task_week(project, task, root, receipts)
+
+
+@week_app.command("done")
+def week_done(task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Tick a Week task (and its original and Today copy); it leaves the Week list."""
+    ws = _ws(root, receipts)
+    t = _run(ops.set_task, ops.week_list(ws), task, True, ws)
+    console.print(f"[green]✔[/] {t['text']}", highlight=False)
+
+
+@week_app.command("rm")
+def week_rm(task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Remove a task from the Week list (its original stays in its project)."""
+    ws = _ws(root, receipts)
+    t = _run(ops.remove_task, ops.week_list(ws), task, ws)
+    console.print(f"removed from Week: {t['text']}", highlight=False)
+
+
+@week_app.command("pin")
+def week_pin(task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Pin a task to the top of the Week list."""
+    ws = _ws(root, receipts)
+    ops.week_list(ws)
+    t = _run(ops.pin_week_task, ws, task, True)
+    console.print(f"📌 pinned: {t['text']}", highlight=False)
+
+
+@week_app.command("unpin")
+def week_unpin(task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Unpin a task (it goes just below the pinned ones)."""
+    ws = _ws(root, receipts)
+    ops.week_list(ws)
+    t = _run(ops.pin_week_task, ws, task, False)
+    console.print(f"unpinned: {t['text']}", highlight=False)
+
+
+@week_app.command("move")
+def week_move(task: str, position: int, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Move a task to a position (1 = top). Pinned tasks stay above the others."""
+    ws = _ws(root, receipts)
+    ops.week_list(ws)
+    t = _run(ops.move_week_task, ws, task, position)
+    console.print(f"moved: {t['text']}", highlight=False)
+
+
+@week_app.command("sort")
+def week_sort(by: str = typer.Argument(..., metavar="BY", help="project or name"),
+              root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Sort the Week list by project or by name (pinned tasks keep their places)."""
+    ws = _ws(root, receipts)
+    ops.week_list(ws)
+    _run(ops.sort_week, ws, by)
+    _print_week(ws)
 
 
 tasks_app = typer.Typer(invoke_without_command=True,

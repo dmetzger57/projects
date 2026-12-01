@@ -122,15 +122,24 @@ struct ProjectDetailView: View {
 
     @ViewBuilder
     private func content(_ p: Project) -> some View {
-        if model.isToday(p) { todayContent(p) } else if model.isArchive(p) { archiveContent(p) } else { projectContent(p) }
+        if model.isToday(p) || model.isWeek(p) { todayContent(p) } else if model.isArchive(p) { archiveContent(p) } else { projectContent(p) }
     }
 
-    /// Today: just its task list (copied tasks show where they came from).
+    /// Monday of this week ("Week of November 30").
+    private var weekOf: String {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = .current
+        let monday = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        return "Week of " + monday.formatted(.dateTime.month(.wide).day())
+    }
+
+    /// Today and Week: just the task list (copied tasks show where they came from).
     private func todayContent(_ p: Project) -> some View {
         let done = p.taskProgress.done
+        let isWeek = model.isWeek(p)
         return List {
             Section {
-                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                Text(isWeek ? weekOf : Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                     .font(.subheadline).foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -138,19 +147,36 @@ struct ProjectDetailView: View {
             tasks(p)
             if p.tasks.isEmpty {
                 Section {
-                    Label("Swipe right on a task in any project (or long-press › Copy to Today) to add it here.",
-                          systemImage: "sun.max")
-                        .font(.callout).foregroundStyle(.secondary)
+                    if isWeek {
+                        Label("What matters this week. Tasks you add to Today land here too; swipe right on a project’s task (or long-press › Copy to Week) to add one. Done, archived or deleted tasks drop off.",
+                              systemImage: "calendar")
+                            .font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        Label("Swipe right on a task in any project (or long-press › Copy to Today) to add it here.",
+                              systemImage: "sun.max")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
         .readableWidth()
-        .navigationTitle("Today")
+        .navigationTitle(isWeek ? "Week" : "Today")
         .refreshable { await model.syncWithICloud() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Clear Done") { confirmClearDone = true }
-                    .disabled(done == 0)
+                if isWeek {
+                    Menu {
+                        Button { sortWeek(.project) } label: { Label("By Project", systemImage: "folder") }
+                        Button { sortWeek(.name) } label: { Label("By Name (A–Z)", systemImage: "textformat") }
+                    } label: {
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                    }
+                    .disabled(p.tasks.count < 2)
+                    .help("Sort the list; pinned tasks stay on top")
+                } else {
+                    Button("Clear Done") { confirmClearDone = true }
+                        .disabled(done == 0)
+                }
             }
         }
         .confirmationDialog("Remove \(done) done task\(done == 1 ? "" : "s") from Today?", isPresented: $confirmClearDone,
@@ -598,6 +624,18 @@ struct ProjectDetailView: View {
         Task { await model.perform { try Ops.copyToToday($0, p, index: t.index) } }
     }
 
+    private func copyToWeek(_ p: Project, _ t: ProjectTask) {
+        Task { await model.perform { try Ops.copyToWeek($0, p, index: t.index) } }
+    }
+
+    private func pin(_ t: ProjectTask, _ on: Bool) {
+        Task { await model.perform { try Ops.pinWeekTask($0, index: t.index, pinned: on) } }
+    }
+
+    private func sortWeek(_ by: Ops.WeekSort) {
+        Task { await model.perform { try Ops.sortWeek($0, by: by) } }
+    }
+
     private func actionsMenu(_ p: Project, closed: Bool) -> some View {
         Menu {
             Button { renameText = p.title; renaming = true } label: { Label("Rename", systemImage: "pencil") }
@@ -704,9 +742,13 @@ struct ProjectDetailView: View {
     private func tasks(_ p: Project) -> some View {
         let (done, total) = p.taskProgress
         let isToday = model.isToday(p)
+        let isWeek = model.isWeek(p)
+        let isList = isToday || isWeek                       // Today/Week: copies, not a project's own tasks
         let inToday = isToday ? [] : model.todayIDs
+        let inWeek = isWeek ? [] : model.weekIDs
+        let pinned = isWeek ? model.weekPinned : []
         return Section {
-            if total > 0 {
+            if total > 0 && !isWeek {                       // Week: done tasks leave, so no progress
                 ProgressView(value: Double(done), total: Double(total)).tint(.blue)
             }
             ForEach(p.tasks, id: \.rowID) { t in
@@ -722,19 +764,27 @@ struct ProjectDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(t.done ? "Mark “\(t.text)” not done" : "Mark “\(t.text)” done")
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(markdown(t.text))
+                        (t.linkID.map(pinned.contains) ?? false
+                            ? Text(Image(systemName: "pin.fill")).foregroundStyle(.orange).font(.caption) + Text(" ") + Text(markdown(t.text))
+                            : Text(markdown(t.text)))
                             .strikethrough(t.done)
                             .foregroundStyle(t.done ? .secondary : .primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .onTapGesture { startEditing(t) }
                             .accessibilityHint("Double-tap to edit")
-                        if isToday, let src = model.taskSource(t.linkID) {
+                        if isList, let src = model.taskSource(t.linkID) {
                             Text("from \(src)").font(.caption).foregroundStyle(.secondary)
-                        } else if !isToday, let id = t.linkID, inToday.contains(id) {
+                        }
+                        if !isToday, let id = t.linkID, inToday.contains(id) {
                             Label("In Today", systemImage: "sun.max.fill")
                                 .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                                 .accessibilityLabel("In Today. Ticking it here or in Today ticks both.")
+                        }
+                        if !isList, let id = t.linkID, inWeek.contains(id) {
+                            Label("In Week", systemImage: "calendar")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.purple)
+                                .accessibilityLabel("On this week’s list. Ticking it here or there ticks both.")
                         }
                         if let when = t.reminder {
                             Label("Reminder \(Reminders.label(when))", systemImage: "bell.fill")
@@ -781,11 +831,20 @@ struct ProjectDetailView: View {
                 .id("task-\(t.index)")                               // scroll target (Open Tasks › Open)
                 .listRowBackground(highlighted == t.index ? Color.accentColor.opacity(0.18) : nil)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    if isWeek {
+                        let on = t.linkID.map(pinned.contains) ?? false
+                        Button { pin(t, !on) } label: { Label(on ? "Unpin" : "Pin", systemImage: on ? "pin.slash" : "pin") }
+                            .tint(.orange)
+                    }
                     if !isToday && !(t.linkID.map(inToday.contains) ?? false) {
                         Button { copyToToday(p, t) } label: { Label("Today", systemImage: "sun.max") }
                             .tint(.orange)
                     }
-                    if !isToday {
+                    if !isWeek && !t.done && !(t.linkID.map(inWeek.contains) ?? false) {
+                        Button { copyToWeek(p, t) } label: { Label("Week", systemImage: "calendar") }
+                            .tint(.purple)
+                    }
+                    if !isList {
                         Button { movingTask = t } label: { Label("Move", systemImage: "arrow.right.doc.on.clipboard") }
                             .tint(.teal)
                     }
@@ -795,8 +854,8 @@ struct ProjectDetailView: View {
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeTask($0, p, index: t.index) } }
-                    } label: { Label(isToday ? "Remove" : "Delete", systemImage: "trash") }
-                    if !isToday {
+                    } label: { Label(isList ? "Remove" : "Delete", systemImage: "trash") }
+                    if !isList {
                         Button { archive(p, t) } label: { Label("Archive", systemImage: "archivebox") }
                             .tint(.indigo)
                     }
@@ -805,11 +864,25 @@ struct ProjectDetailView: View {
                 }
                 .contextMenu {
                     Button { startEditing(t) } label: { Label("Edit", systemImage: "pencil") }
+                    if isWeek {
+                        if t.linkID.map(pinned.contains) ?? false {
+                            Button { pin(t, false) } label: { Label("Unpin", systemImage: "pin.slash") }
+                        } else {
+                            Button { pin(t, true) } label: { Label("Pin to Top", systemImage: "pin") }
+                        }
+                    }
                     if !isToday {
                         if t.linkID.map(inToday.contains) ?? false {
                             Label("In Today", systemImage: "sun.max.fill")
                         } else {
                             Button { copyToToday(p, t) } label: { Label("Copy to Today", systemImage: "sun.max") }
+                        }
+                    }
+                    if !isWeek && !t.done {
+                        if t.linkID.map(inWeek.contains) ?? false {
+                            Label("In Week", systemImage: "calendar")
+                        } else {
+                            Button { copyToWeek(p, t) } label: { Label("Copy to Week", systemImage: "calendar") }
                         }
                     }
                     Section("Reminder") {
@@ -834,9 +907,9 @@ struct ProjectDetailView: View {
                             } label: { Label("Delete Note", systemImage: "minus.circle") }
                         }
                     }
-                    if !isToday || !t.photos.isEmpty {
+                    if !isList || !t.photos.isEmpty {
                         Section("Photos") {
-                            if !isToday {
+                            if !isList {
                                 if Camera.isAvailable {
                                     Button { photoRequest = PhotoRequest(task: t.index, source: .camera) } label: {
                                         Label("Take Photo…", systemImage: "camera")
@@ -878,7 +951,7 @@ struct ProjectDetailView: View {
                         }
                     }
                     MoveMenu(index: t.index, count: total) { move(p, t.index, to: $0) }
-                    if !isToday {
+                    if !isList {
                         Button { movingTask = t } label: { Label("Move to Project…", systemImage: "arrow.right.doc.on.clipboard") }
                         Button { archive(p, t) } label: { Label("Archive", systemImage: "archivebox") }
                     }
@@ -902,16 +975,20 @@ struct ProjectDetailView: View {
                 }
         } header: {
             HStack {
-                Text("Tasks")
+                Text(isWeek ? "This Week" : "Tasks")
                 Spacer()
-                if total > 0 { Text("\(done)/\(total)") }
+                if total > 0 && !isWeek { Text("\(done)/\(total)") }
             }
         }
     }
 
     private func move(_ p: Project, _ from: Int, to: Int) {
         guard from != to else { return }
-        Task { await model.perform { try Ops.moveTask($0, p, from: from, to: to) } }
+        if model.isWeek(p) {                                  // pinned tasks stay on top
+            Task { await model.perform { try Ops.moveWeekTask($0, from: from, to: to) } }
+        } else {
+            Task { await model.perform { try Ops.moveTask($0, p, from: from, to: to) } }
+        }
     }
 
     private func moveGoal(_ p: Project, _ from: Int, to: Int) {

@@ -17,7 +17,7 @@ from .. import ops, reminders
 from ..about import version_string
 from ..lint import lint_workspace
 from ..project import STATUSES, Project, ProjectError, status_label
-from ..workspace import ARCHIVE_DIR, TODAY_DIR
+from ..workspace import ARCHIVE_DIR, TODAY_DIR, WEEK_DIR
 from ..workspace import Workspace
 
 HERE = Path(__file__).parent
@@ -82,6 +82,8 @@ def create_app(ws: Workspace) -> FastAPI:
     def get_project(key: str) -> Project:
         if key == TODAY_DIR:
             return ops.ensure_today(ws)
+        if key == WEEK_DIR:
+            return ops.week_list(ws)
         if key == ARCHIVE_DIR:
             return ops.ensure_archive(ws)
         for p in ws.projects():
@@ -176,11 +178,28 @@ def create_app(ws: Workspace) -> FastAPI:
         if ws.is_today(p):
             return page(request, "today.html", nav="today", today_date=dt.date.today().strftime("%A, %B %-d"),
                         **_project_ctx(p))
+        if ws.is_week(p):
+            monday = dt.date.today() - dt.timedelta(days=dt.date.today().weekday())
+            return page(request, "week.html", nav="week", week_of=monday.strftime("%B %-d"), **_project_ctx(p))
         return page(request, "project.html", **_project_ctx(p))
 
     @app.get("/today", response_class=HTMLResponse)
     def today_page(request: Request):
         return project_page(request, TODAY_DIR)
+
+    @app.get("/week", response_class=HTMLResponse)
+    def week_page(request: Request):
+        return project_page(request, WEEK_DIR)
+
+    @app.post("/week/{n}/pin")
+    def week_pin(request: Request, n: int, on: int = Form(1)):
+        ops.pin_week_task(ws, str(n), bool(on))
+        return tasks_partial(request, ops.ensure_week(ws))
+
+    @app.post("/week/sort")
+    def week_sort(request: Request, by: str = Form(...)):
+        ops.sort_week(ws, by)
+        return tasks_partial(request, ops.ensure_week(ws))
 
     # ---- All Open Tasks (a peer of Today): every open task, by project; copy a selection to Today ----
     def open_tasks_ctx(copied: int | None = None, skipped: int = 0, form: str | None = None,
@@ -324,9 +343,13 @@ def create_app(ws: Workspace) -> FastAPI:
                     **_today_ctx(p))
 
     def _today_ctx(p: Project) -> dict:
-        """Today links: on Today, each task's source project; elsewhere, which tasks are in Today,
-        plus the project's archived tasks."""
-        if ws.is_today(p):
+        """Today/Week links: on Today and Week, each task's source project; elsewhere, which tasks are in
+        Today and Week, plus the project's archived tasks."""
+        is_today, is_week = ws.is_today(p), ws.is_week(p)
+        base = dict(is_today=is_today, is_week=is_week, is_list=is_today or is_week,
+                    in_today=set() if is_today else ops.today_ids(ws), in_week=set() if is_week else ops.week_ids(ws),
+                    pinned=set(ops.week_pinned(p)) if is_week else set(), week_sorts=ops.WEEK_SORTS)
+        if is_today or is_week:
             src = ops.today_sources(ws)
 
             def label(tid):
@@ -334,10 +357,9 @@ def create_app(ws: Workspace) -> FastAPI:
                     return None
                 title, q = src[tid]
                 return dict(title=title, url=purl(q) if q else "/archive")
-            return dict(is_today=True, in_today=set(), task_source=[label(t["id"]) for t in p.tasks], archived=[])
+            return dict(base, task_source=[label(t["id"]) for t in p.tasks], archived=[])
         gone = [] if ws.is_archive(p) else ops.archived_tasks(ws, project=p.folder_name)
-        return dict(is_today=False, in_today=ops.today_ids(ws), task_source=[None] * len(p.tasks),
-                    archived=[dict(n=i + 1, t=t) for i, t in gone])
+        return dict(base, task_source=[None] * len(p.tasks), archived=[dict(n=i + 1, t=t) for i, t in gone])
 
     # ---- Archive -------------------------------------------------------------
     ARCHIVE_SINCE = {"7": "Last 7 days", "30": "Last 30 days", "90": "Last 3 months", "365": "Last year"}
@@ -564,7 +586,7 @@ def create_app(ws: Workspace) -> FastAPI:
     def task_add(request: Request, key: str, text: str = Form(...)):
         p = get_project(key)
         if text.strip():
-            ops.add_task(p, text)
+            ops.add_task(p, text, ws)
         return tasks_partial(request, p)
 
     @app.post("/p/{key}/tasks/{n}/toggle")
@@ -580,6 +602,12 @@ def create_app(ws: Workspace) -> FastAPI:
     def task_copy_today(request: Request, key: str, n: int):
         p = get_project(key)
         ops.copy_to_today(ws, p, str(n))
+        return tasks_partial(request, p)
+
+    @app.post("/p/{key}/tasks/{n}/week")
+    def task_copy_week(request: Request, key: str, n: int):
+        p = get_project(key)
+        ops.copy_to_week(ws, p, str(n))
         return tasks_partial(request, p)
 
     @app.post("/p/{key}/tasks/{n}/remind")
@@ -623,13 +651,16 @@ def create_app(ws: Workspace) -> FastAPI:
     @app.post("/p/{key}/tasks/{n}/move")
     def task_move(request: Request, key: str, n: int, to: int = Form(...)):
         p = get_project(key)
-        ops.move_task(p, str(n), to)
+        if ws.is_week(p):
+            ops.move_week_task(ws, str(n), to)          # pinned tasks stay on top
+        else:
+            ops.move_task(p, str(n), to)
         return tasks_partial(request, p)
 
     @app.post("/p/{key}/tasks/{n}/delete")
     def task_delete(request: Request, key: str, n: int):
         p = get_project(key)
-        ops.remove_task(p, str(n))
+        ops.remove_task(p, str(n), ws)
         return tasks_partial(request, p)
 
     @app.post("/p/{key}/notes")

@@ -11,6 +11,9 @@ The file format is defined in [SPEC.md](SPEC.md); the files are the source of tr
 **Today**: tasks copied from projects (each shows where it came from), plus tasks added directly.
 ![Today](docs/screenshots/mac-today.png)
 
+**Week**: what matters this week. Everything added to Today lands here too; done, archived or deleted
+tasks drop off. Pin tasks to the top, sort by project or name.
+
 **Open Tasks**: every open task across projects, grouped by project, with a filter and Select mode.
 ![Open Tasks](docs/screenshots/mac-open-tasks.png)
 
@@ -53,6 +56,13 @@ proj today                              # Today's tasks, each with the project i
 proj today add "Call the bank"          # …or add one directly
 proj today done|undo|rm <task>          # ticking a copy ticks its original too (and vice versa)
 proj today clear                        # remove done tasks from Today; originals stay ticked
+proj week                               # the Week list (📌 pinned first); Today's tasks land here too
+proj task week photo <task>             # copy a task onto the Week list (web: 📅; iPhone: swipe right › Week)
+proj week add "Plan the trip"           # …or add one directly
+proj week done|rm <task>                # done (ticks its original and Today copy) or removed: off the list
+proj week pin|unpin <task>              # pin to the top (web: 📌; iPhone: swipe right › Pin)
+proj week move <task> <position>        # reorder (pinned tasks stay above the rest)
+proj week sort project|name             # sort below the pinned tasks (web/app: Sort)
 proj task archive photo <task>          # move a task (notes, attachments) to the Archive (web: 🗄; iPhone: swipe left)
 proj task move-to photo <task> roof     # move a task (notes, attachments, photos) to the end of another project (web: ↪; iPhone: swipe right › Move, or long-press › Move to Project…)
 proj task remind photo <task> "2026-11-10 09:00"   # Apple Reminder in Reminders › Projects Tasks; --text "…" to change

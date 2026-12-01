@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var needsSetup = false
     private(set) var projects: [Project] = []
     private(set) var today: Project?
+    private(set) var week: Project?
     private(set) var archive: Project?
     private(set) var ideas: [String] = []
     /// Manual project order per area and collapsed rows (`0 - Overview.md`).
@@ -188,22 +189,24 @@ final class AppModel {
         guard let ws = workspace else { return }
         isLoading = true
         defer { isLoading = false }
-        let result = await Task.detached(priority: .userInitiated) { () -> ([Project], [String], [String], Bool, Project?, Project?, Overview) in
-            (ws.projects(), Ops.ideas(ws), ws.areas(), ws.needsSetup, ws.today(), ws.archive(), ws.overview())
+        let result = await Task.detached(priority: .userInitiated) { () -> ([Project], [String], [String], Bool, Project?, Project?, Project?, Overview) in
+            (ws.projects(), Ops.ideas(ws), ws.areas(), ws.needsSetup, ws.today(), ws.week(), ws.archive(), ws.overview())
         }.value
-        (projects, ideas, areas, needsSetup, today, archive, overview) = result
+        (projects, ideas, areas, needsSetup, today, week, archive, overview) = result
         lastLoaded = Date()
     }
 
     func project(_ folder: String) -> Project? {
         switch folder {
         case todayDirName: today
+        case weekDirName: week
         case archiveDirName: archive
         default: projects.first { $0.folderName == folder }
         }
     }
 
     func isToday(_ p: Project) -> Bool { p.folderName == todayDirName && today?.url == p.url }
+    func isWeek(_ p: Project) -> Bool { p.folderName == weekDirName && week?.url == p.url }
     func isArchive(_ p: Project) -> Bool { p.folderName == archiveDirName && archive?.url == p.url }
 
     /// Archived tasks that came from the project in `folder`, newest first.
@@ -219,6 +222,10 @@ final class AppModel {
 
     /// Link ids of the tasks in Today (a project task with one of these is "in Today").
     var todayIDs: Set<String> { Set(today?.tasks.compactMap(\.linkID) ?? []) }
+
+    /// Link ids of the tasks on the Week list, and of the pinned ones.
+    var weekIDs: Set<String> { Set(week?.tasks.compactMap(\.linkID) ?? []) }
+    var weekPinned: Set<String> { Set(Ops.weekPinned(week)) }
 
     /// Name of the project (not Today) whose task carries `id`; "<project> (archived)" once archived.
     func taskSource(_ id: String?) -> String? {

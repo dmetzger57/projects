@@ -16,6 +16,7 @@ BACKLOG_STEM = "0 - Idea Backlog"
 OVERVIEW_STEM = "0 - Overview"    # manual order and collapsed tiles of the Projects overview
 TODAY_DIR = "0 - Today"          # the Today list: a project outside the areas
 ARCHIVE_DIR = "0 - Archive"      # archived tasks from every project, also outside the areas
+WEEK_DIR = "0 - Week"            # the Week list: what matters this week (Today's tasks land here too)
 
 
 def default_root() -> Path:
@@ -58,6 +59,20 @@ class Workspace:
 
     def is_today(self, p: Project) -> bool:
         return p.dir.resolve() == self.today_dir.resolve()
+
+    @property
+    def week_dir(self) -> Path:
+        return self.root / WEEK_DIR
+
+    def week(self) -> Project | None:
+        return Project.load(self.week_dir) if (self.week_dir / "README.md").is_file() else None
+
+    def is_week(self, p: Project) -> bool:
+        return p.dir.resolve() == self.week_dir.resolve()
+
+    def is_list(self, p: Project) -> bool:
+        """Today, Week or the Archive: task lists outside the areas, not projects."""
+        return self.is_today(p) or self.is_week(p) or self.is_archive(p)
 
     @property
     def archive_dir(self) -> Path:

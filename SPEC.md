@@ -10,6 +10,7 @@ $PROJ_ROOT (default ~/Documents/Projects)
 ├── 0 - Idea Backlog.md          backlog (ideas.md format, see below)
 ├── 0 - Overview.md              optional: area order, collapsed areas, project order (see below)
 ├── 0 - Today/README.md          the Today list (see Tasks below), created on first use
+├── 0 - Week/README.md           the Week list (see Tasks below), created on first use
 ├── 0 - Archive/README.md        archived tasks from all projects, created on first use
 ├── 1 - Template/                template copied by `proj new`
 ├── 2 - Closed/<Project>/        closed projects (flat; area kept in front matter)
@@ -117,7 +118,25 @@ Rules:
   of `a-z2-9`, hidden when rendered); the visible text is the line without it, and editing a task keeps it.
   Ticking or unticking any task with an id sets every task with that id (in Today and all projects, closed
   ones included) the same way. A task is copied at most once; removing or clearing it from Today leaves the
-  original alone. Tasks added directly to Today have no id.
+  original alone. Tasks added directly to Today have no id when added by hand, but writers that also keep
+  the Week list give them one (below).
+- **Week list:** `0 - Week/README.md` at the projects root is a project outside the areas (front matter
+  `title: Week`, `area: Week`), created on first use. Its `## Tasks` are what matters this week and work like
+  Today's: copies share the original's link id, and ticking either ticks both. In addition:
+  - Whatever goes into Today goes on the Week list too: a task copied into Today from a project (unless it's
+    already done), and a task added directly to Today, which then gets a link id shared by both copies.
+    Tasks can also be copied onto the Week list directly from a project or added to it directly (with an id).
+    A task is on the list at most once.
+  - A task leaves the Week list when it's done (ticked anywhere), when its original is deleted from or
+    archived out of its project, or when its project is closed. Writers prune on those operations and again
+    whenever the list is shown, so changes made by hand are caught too. Removing a task from Today doesn't
+    touch Week.
+  - Pinned tasks: `pinned:` in the front matter lists their link ids, always double-quoted, in the same order
+    as the tasks (`pinned:\n  - "k3x9q2ab"`). Pinned tasks sit at the top of the list: pinning moves a task
+    to the very top, unpinning moves it just below the pinned ones, and moving a task keeps it within its
+    group. A finished pinned task's id is dropped from the list (`pinned: []` when none are left).
+  - Sorting (by project title A–Z with tasks of no project last, or by task text A–Z) reorders only the
+    tasks below the pinned ones and keeps their relative order otherwise.
 - **Archive:** `0 - Archive/README.md` at the projects root is a project outside the areas (front matter
   `title: Archive`, `area: Archive`), created on first use. Archiving moves a project task with its detail
   lines to the end of the Archive's `## Tasks` (written there before it is removed from the project) and

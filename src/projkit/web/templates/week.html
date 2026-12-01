@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Week · Projects{% endblock %}
+{% block body %}
+<div class="proj-head">
+  <div>
+    <h1>Week</h1>
+    <div class="muted">Week of {{ week_of }} · What matters this week. Anything added to Today lands here too; copy more with 📅 on any project’s task list. Done, archived or deleted tasks drop off. 📌 pins a task to the top.</div>
+  </div>
+</div>
+<div class="today-col">
+  {% include "_tasks.html" %}
+</div>
+{% endblock %}

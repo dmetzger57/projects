@@ -47,7 +47,8 @@ Front ends:
 - Tasks (`## Tasks`, `- [ ]`/`- [x]`): done tasks settle at the bottom; new/restored/moved-in tasks go
   above the done ones. Ticking the last open task sets `completed-on-hold` (not for closed, Today,
   Archive). A task copied to Today carries `<!-- task:id -->`; ticking either copy ticks both.
-- Special folders at the root: `0 - Today`, `0 - Archive`, `0 - Overview.md` (area order, collapsed
+- Special folders at the root: `0 - Today`, `0 - Week` (pinned ids in `pinned:`; fed by Today, pruned of
+  finished tasks), `0 - Archive`, `0 - Overview.md` (area order, collapsed
   areas, manual project order), `0 - Idea Backlog.md`, `1 - Template`, `2 - Closed`, `3 - Receipts`.
   Areas are the other top-level folders.
 

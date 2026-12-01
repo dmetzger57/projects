@@ -11,11 +11,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 from .project import (FILE_RE, split_task_text, split_archived, split_reminder, FORMAT_VERSION, ProjectError, README, STATUSES, COMPLETED_ON_HOLD, URL_SCHEME_RE, Project, file_line_indices,
                       parse_file_line, section_bounds, task_blocks, task_file_indices, task_line_indices,
                       task_note_indices, PHOTO_DIR, parse_photo_line, photo_line_indices, task_photo_indices)
-from .workspace import ARCHIVE_DIR, BACKLOG_STEM, OVERVIEW_STEM, TODAY_DIR, Workspace
+from .workspace import ARCHIVE_DIR, BACKLOG_STEM, OVERVIEW_STEM, TODAY_DIR, WEEK_DIR, Workspace
 
 RECEIPT_TAG = "receipt"
 _BAD_NAME = re.compile(r'[/:\x00]')
@@ -140,6 +141,7 @@ def close(ws: Workspace, p: Project) -> Project:
     add_note(p, "Project closed", save=False)
     p.save()
     p.dir.rename(dst)
+    prune_week(ws)                           # its tasks leave the Week list
     return Project.load(dst)
 
 
@@ -455,11 +457,15 @@ def _task_index(p: Project, ref: str) -> int:
     return hits[0]
 
 
-def add_task(p: Project, text: str) -> None:
-    """Adds an open task above the done ones."""
-    body = body_add_task(p.body, text)
+def add_task(p: Project, text: str, ws: Workspace | None = None) -> None:
+    """Adds an open task above the done ones. With `ws`, a task added to Today gets a link id and goes
+    on the Week list too, and one added to Week gets an id (so it can be pinned)."""
+    tid = new_task_id() if ws is not None and (ws.is_today(p) or ws.is_week(p)) else None
+    body = body_add_task(p.body, text, tid)
     p.body, _ = body_settle_task(body, _task_count(body) - 1)
     p.save()
+    if tid and ws.is_today(p):
+        _add_to_week(ws, _clean_task(text), tid)
 
 
 def set_task(p: Project, ref: str, done: bool, ws: Workspace | None = None) -> dict:
@@ -473,15 +479,17 @@ def set_task(p: Project, ref: str, done: bool, ws: Workspace | None = None) -> d
     t = p.tasks[i]
     if ws is not None and t["id"]:
         sync_task_done(ws, t["id"], done, skip=p.dir)
+    if ws is not None and done:
+        prune_week(ws)                       # done tasks leave the Week list
     return t
 
 
 def _complete_if_all_done(p: Project, ws: Workspace | None) -> bool:
     """Once every task is ticked, the project becomes "completed-on-hold" (not saved here). Today, the
     Archive and closed projects are left alone. Mirrors ProjKit `Ops.completeIfAllDone`."""
-    if ws is not None and (ws.is_today(p) or ws.is_archive(p)):
+    if ws is not None and ws.is_list(p):
         return False
-    if p.dir.name in (TODAY_DIR, ARCHIVE_DIR) or p.status in ("closed", COMPLETED_ON_HOLD):
+    if p.dir.name in (TODAY_DIR, WEEK_DIR, ARCHIVE_DIR) or p.status in ("closed", COMPLETED_ON_HOLD):
         return False
     tasks = p.tasks
     if not tasks or not all(t["done"] for t in tasks):
@@ -514,13 +522,16 @@ def move_task(p: Project, ref: str, position: int) -> dict:
     return t
 
 
-def remove_task(p: Project, ref: str) -> dict:
-    """Deletes a task with its notes and attachment links; its photo files are deleted too."""
+def remove_task(p: Project, ref: str, ws: Workspace | None = None) -> dict:
+    """Deletes a task with its notes and attachment links; its photo files are deleted too. With `ws`,
+    a project task's copy on the Week list goes too."""
     i = _task_index(p, ref)
     t = p.tasks[i]
     p.body = body_remove_task(p.body, i)
     p.save()
     _delete_unreferenced_photos(p, [ph["path"] for ph in t["photos"]])
+    if ws is not None and t["id"] and not ws.is_list(p):
+        _drop_from_week(ws, {t["id"]})
     return t
 
 
@@ -1507,8 +1518,8 @@ def ensure_today(ws: Workspace) -> Project:
 
 
 def linked_projects(ws: Workspace) -> list[Project]:
-    """Everything a task link can point into: all projects (closed too) plus Today and the Archive."""
-    extra = [q for q in (ws.today(), ws.archive()) if q is not None and q.parse_error is None]
+    """Everything a task link can point into: all projects (closed too) plus Today, Week and the Archive."""
+    extra = [q for q in (ws.today(), ws.week(), ws.archive()) if q is not None and q.parse_error is None]
     return [p for p in ws.projects() if not p.legacy and p.parse_error is None] + extra
 
 
@@ -1587,6 +1598,8 @@ def copy_to_today(ws: Workspace, p: Project, ref: str) -> tuple[dict, bool]:
         body = body_set_task(body, last, True)
     today.body, j = body_settle_task(body, last)
     today.save()
+    if not t["done"]:
+        _add_to_week(ws, t["text"], tid)    # what's on for today is on for this week
     return today.tasks[j], True
 
 
@@ -1631,6 +1644,200 @@ def clear_today_done(ws: Workspace) -> int:
     return len(done)
 
 
+# ---- Week list (0 - Week/README.md): what matters this week ----------------------
+# Works like Today (copies share a link id with their original), plus: whatever goes into Today goes
+# here too; a task leaves Week once it's done, archived, deleted from its project or its project is
+# closed (`prune_week`); and tasks can be pinned to the top (`pinned:` link ids in the front matter,
+# always quoted, kept in the same order as the tasks). Mirrors ios/ProjKit Ops (Week list).
+WEEK_README = """---
+format: 1
+title: Week
+area: Week
+status: active
+---
+
+## Tasks
+"""
+
+WEEK_SORTS = ("project", "name")
+
+
+def ensure_week(ws: Workspace) -> Project:
+    w = ws.week()
+    if w is None:
+        ws.week_dir.mkdir(parents=True, exist_ok=True)
+        readme = ws.week_dir / README
+        if not readme.exists():
+            readme.write_text(WEEK_README)
+        w = Project.load(ws.week_dir)
+    return w
+
+
+def week_list(ws: Workspace) -> Project:
+    """The Week list as front ends show it: created if missing, finished tasks pruned."""
+    ensure_week(ws)
+    prune_week(ws)
+    return ws.week()
+
+
+def week_ids(ws: Workspace) -> set[str]:
+    w = ws.week()
+    return {x["id"] for x in w.tasks if x["id"]} if w else set()
+
+
+def week_pinned(w: Project) -> list[str]:
+    """Link ids of the pinned Week tasks."""
+    v = w.meta.get("pinned")
+    return [str(x) for x in v if x is not None] if isinstance(v, list) else []
+
+
+def _set_pinned(w: Project, ids: list[str]) -> None:
+    w.meta["pinned"] = CommentedSeq(DoubleQuotedScalarString(i) for i in ids)
+
+
+def _pinned_in_order(w: Project, pins: list[str]) -> list[str]:
+    """`pins` that are on the list, in task order."""
+    pins = set(pins)
+    return [t["id"] for t in w.tasks if t["id"] in pins]
+
+
+def _add_to_week(ws: Workspace, text: str, tid: str) -> tuple[dict, bool]:
+    w = ensure_week(ws)
+    for x in w.tasks:
+        if x["id"] == tid:
+            return x, False
+    body = body_add_task(w.body, text, tid)
+    w.body, j = body_settle_task(body, _task_count(body) - 1)
+    w.save()
+    return w.tasks[j], True
+
+
+def copy_to_week(ws: Workspace, p: Project, ref: str) -> tuple[dict, bool]:
+    """Copies a task (of a project, or of Today) onto the Week list, linked so done state stays in step.
+    Returns (the Week task, False if it was already there)."""
+    if ws.is_week(p) or ws.is_archive(p):
+        raise OpError("only tasks of a project or of Today can go on the Week list")
+    i = _task_index(p, ref)
+    t = p.tasks[i]
+    if t["done"]:
+        raise OpError(f"“{t['text']}” is already done")
+    tid = t["id"]
+    if not tid:
+        tid = new_task_id()
+        p.body = body_set_task_id(p.body, i, tid)
+        p.save()
+    return _add_to_week(ws, t["text"], tid)
+
+
+def _drop_from_week(ws: Workspace, ids: set[str]) -> int:
+    w = ws.week()
+    if w is None or w.parse_error or not ids:
+        return 0
+    drop = [i for i, t in enumerate(w.tasks) if t["id"] in ids]
+    return _remove_week_tasks(w, drop)
+
+
+def _remove_week_tasks(w: Project, drop: list[int]) -> int:
+    tasks = w.tasks
+    body = w.body
+    for i in reversed(drop):
+        body = body_remove_task(body, i)
+    left = {t["id"] for i, t in enumerate(tasks) if i not in drop and t["id"]}
+    pins = week_pinned(w)
+    kept = [x for x in pins if x in left]
+    if not drop and kept == pins:
+        return 0
+    w.body = body
+    if kept != pins:
+        _set_pinned(w, kept)
+    w.save()
+    return len(drop)
+
+
+def prune_week(ws: Workspace) -> int:
+    """Takes finished tasks off the Week list: done ones, and copies whose original is done, archived or
+    in a closed project. Returns how many."""
+    w = ws.week()
+    if w is None or w.parse_error:
+        return 0
+    ended: set[str] = set()
+    for q in ws.projects() + [x for x in (ws.today(), ws.archive()) if x is not None]:
+        if q.legacy or q.parse_error:
+            continue
+        gone = ws.is_archive(q) or q.status == "closed" or ws.is_in_closed(q)
+        ended |= {t["id"] for t in q.tasks if t["id"] and (gone or t["done"])}
+    return _remove_week_tasks(w, [i for i, t in enumerate(w.tasks) if t["done"] or t["id"] in ended])
+
+
+def body_reorder_tasks(body: str, order: list[int]) -> str:
+    """Puts the tasks (with their detail lines) in `order` (old 0-based indexes, new order first)."""
+    cur = list(range(len(order)))
+    for k, want in enumerate(order):
+        j = cur.index(want)
+        if j != k:
+            body = body_move_task(body, j, k)
+            cur.insert(k, cur.pop(j))
+    return body
+
+
+def pin_week_task(ws: Workspace, ref: str, pinned: bool = True) -> dict:
+    """Pins a Week task to the very top (or unpins it: it goes just below the pinned ones)."""
+    w = ensure_week(ws)
+    i = _task_index(w, ref)
+    tid = w.tasks[i]["id"]
+    if not tid:
+        tid = new_task_id()
+        w.body = body_set_task_id(w.body, i, tid)
+    others = [x for x in _pinned_in_order(w, week_pinned(w)) if x != tid]
+    if pinned:
+        w.body = body_move_task(w.body, i, 0)
+        _set_pinned(w, [tid] + others)
+    else:
+        w.body = body_move_task(w.body, i, len(others))
+        _set_pinned(w, others)
+    w.save()
+    return next(t for t in w.tasks if t["id"] == tid)
+
+
+def move_week_task(ws: Workspace, ref: str, position: int) -> dict:
+    """Moves a Week task to 1-based `position`, kept within its group: pinned tasks stay on top."""
+    w = ensure_week(ws)
+    i = _task_index(w, ref)
+    t = w.tasks[i]
+    pins = _pinned_in_order(w, week_pinned(w))
+    k = len(pins)
+    lo, hi = (1, k) if t["id"] in pins else (k + 1, len(w.tasks))
+    w.body = body_move_task(w.body, i, max(lo, min(position, hi)) - 1)
+    if t["id"] in pins:
+        _set_pinned(w, _pinned_in_order(w, pins))
+    w.save()
+    return t
+
+
+def sort_week(ws: Workspace, by: str) -> None:
+    """Sorts the Week tasks below the pinned ones: by project (then the list's order; tasks of no
+    project last) or by name. Pinned tasks keep their places."""
+    if by not in WEEK_SORTS:
+        raise OpError(f"bad sort '{by}' (use {', '.join(WEEK_SORTS)})")
+    w = ensure_week(ws)
+    pins = set(week_pinned(w))
+    tasks = w.tasks
+    src = {tid: label for tid, (label, _) in today_sources(ws).items()}
+
+    def key(i: int):
+        t = tasks[i]
+        if by == "name":
+            return (t["text"].casefold(), i)
+        label = src.get(t["id"] or "", "")
+        return (label == "", label.casefold(), i)
+    top = [i for i, t in enumerate(tasks) if t["id"] in pins]
+    rest = sorted((i for i, t in enumerate(tasks) if t["id"] not in pins), key=key)
+    body = body_reorder_tasks(w.body, top + rest)
+    if body != w.body:
+        w.body = body
+        w.save()
+
+
 # ---- Archive (0 - Archive/README.md): tasks moved out of their projects ----------
 ARCHIVE_README = """---
 format: 1
@@ -1659,7 +1866,7 @@ def ensure_archive(ws: Workspace) -> Project:
 def archive_task(ws: Workspace, p: Project, ref: str, date: dt.date | None = None) -> dict:
     """Moves a task (with its notes and attachments) from its project to the Archive, recording
     the project and today's date. Its Today link id is kept. Returns the archived task."""
-    if ws.is_today(p) or ws.is_archive(p):
+    if ws.is_list(p):
         raise OpError("only tasks in a project can be archived")
     i = _task_index(p, ref)
     a = ensure_archive(ws)
@@ -1671,6 +1878,7 @@ def archive_task(ws: Workspace, p: Project, ref: str, date: dt.date | None = Non
     _move_photos(p.tasks[i]["photos"], p.dir, a.dir)
     p.body = body_remove_task(p.body, i)
     p.save()
+    prune_week(ws)                           # an archived task leaves the Week list
     return a.tasks[-1]
 
 
@@ -1738,7 +1946,7 @@ def restore_task(ws: Workspace, ref: str) -> tuple[dict, Project]:
 def move_task_to(ws: Workspace, p: Project, ref: str, dest: Project) -> dict:
     """Moves a task (with its notes, attachments and photo files) to another project's task list
     (above its done tasks when open). Its Today link id is kept, so a copy in Today keeps syncing. Returns the moved task."""
-    if any(ws.is_today(q) or ws.is_archive(q) for q in (p, dest)):
+    if any(ws.is_list(q) for q in (p, dest)):
         raise OpError("tasks can only be moved between projects")
     if p.dir.resolve() == dest.dir.resolve():
         raise OpError("the task is already in that project")
