@@ -4,7 +4,8 @@
     <button type="button" class="handle tile-handle" draggable="true" data-tile-handle
             title="Drag to reorder (or focus and use the arrow keys)"
             aria-label="Reorder “{{ c.p.title }}”. Use the arrow keys to move it earlier or later.">⋮⋮</button>
-    <a class="card-title" href="{{ c.url }}">{{ c.p.title }}</a>
+    {% set n_open = c.ttotal - c.tdone %}
+    <a class="card-title" href="{{ c.url }}">{{ c.p.title }} <span class="muted" title="{{ n_open }} open task{{ '' if n_open == 1 else 's' }}">({{ n_open }})</span></a>
     <span class="pill s-{{ c.status }}">{{ status_label(c.status) }}</span>
   </div>
   {% if c.total %}

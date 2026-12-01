@@ -390,7 +390,9 @@ struct ProjectRow: View {
         let (tdone, ttotal) = project.taskProgress
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(project.title).font(.body.weight(.semibold))
+                (Text(project.title).font(.body.weight(.semibold))
+                 + Text(" (\(ttotal - tdone))").foregroundStyle(.tertiary))   // open tasks: "Roof (4)"
+                    .accessibilityLabel("\(project.title), \(ttotal - tdone) open task\(ttotal - tdone == 1 ? "" : "s")")
                 Spacer()
                 StatusBadge(status: project.status)
             }
@@ -412,8 +414,11 @@ struct ProjectRow: View {
 struct CompactProjectRow: View {
     let project: Project
     var body: some View {
+        let (tdone, ttotal) = project.taskProgress
         HStack(alignment: .firstTextBaseline) {
-            Text(project.title).lineLimit(2)
+            (Text(project.title) + Text(" (\(ttotal - tdone))").foregroundStyle(.tertiary))   // open tasks: "Roof (4)"
+                .lineLimit(2)
+                .accessibilityLabel("\(project.title), \(ttotal - tdone) open task\(ttotal - tdone == 1 ? "" : "s")")
             Spacer(minLength: 8)
             StatusBadge(status: project.status)
         }

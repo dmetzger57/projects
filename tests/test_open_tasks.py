@@ -216,10 +216,14 @@ def test_cli_done(ws):
 
 
 def test_area_counts_shown(ws):
-    """Area headers end with their open tasks: "House (2)" (web overview, `proj ls`, `proj order`)."""
+    """Area headers and project names end with their open tasks: "House (2)", "Roof (2)" (web overview,
+    `proj ls`, `proj order`)."""
     html = TestClient(create_app(ws), base_url="http://127.0.0.1").get("/").text
     assert 'House <span class="muted" title="2 open tasks">(2)</span>' in html
     assert 'Garden <span class="muted" title="1 open task">(1)</span>' in html
+    assert 'Roof <span class="muted" title="2 open tasks">(2)</span>' in html      # and each project's
+    assert 'Fence <span class="muted" title="0 open tasks">(0)</span>' in html
     for cmd in (["ls"], ["order"]):
         r = CliRunner().invoke(cli, cmd + ["--root", str(ws.root), "--receipts", str(ws.receipts_root)])
         assert r.exit_code == 0 and "House (2)" in r.output and "Garden (1)" in r.output, r.output
+        assert "Roof (2)" in r.output and "Shed (1)" in r.output and "Fence (0)" in r.output, r.output

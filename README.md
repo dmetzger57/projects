@@ -38,7 +38,7 @@ Environment: `PROJ_ROOT` (default `~/Documents/Projects`), `PROJ_RECEIPTS` (defa
 Projects are referenced by (partial/fuzzy) name; goals and ideas by number or text.
 
 ```sh
-proj ls [-a AREA] [-s STATUS] [--closed]   # each area with its open tasks: "Personal (7)" (web/app: area headers)
+proj ls [-a AREA] [-s STATUS] [--closed]   # each area and project with its open tasks: "Personal (7)", "Roof (4)" (web/app too)
 proj show photo
 proj new "Roof Repair" -a House
 proj note photo "Bought a scanner"
@@ -128,7 +128,7 @@ make version V=1.2.0      # on an up-to-date, clean main: bump, commit "Version 
 
 ## Web UI
 
-`proj serve` opens http://127.0.0.1:8765/ — overview by area (each area's name shows its open tasks, e.g. "Personal (7)";
+`proj serve` opens http://127.0.0.1:8765/ — overview by area (each area's and project's name shows its open tasks, e.g. "Personal (7)";
 filters, search, goal progress, spend; click an
 area's name to collapse it to just the name, drag ⋮⋮ to reorder areas or the projects in an area),
 project pages (edit Description/Project Files, goals, notes, links, receipts by path or from Photos, status/close/rename,

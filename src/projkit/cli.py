@@ -90,7 +90,7 @@ def ls(area: Optional[str] = typer.Option(None, "--area", "-a"),
             done, total = p.goal_progress
             tdone, ttotal = p.task_progress
             # the area once, at the top of its projects, with its open tasks: "Personal (7)"
-            t.add_row(f"{a} ({counts.get(a, 0)})" if first else "", p.title, status_label(st), f"{done}/{total}" if total else "", f"{tdone}/{ttotal}" if ttotal else "",
+            t.add_row(f"{a} ({counts.get(a, 0)})" if first else "", f"{p.title} ({ttotal - tdone})", status_label(st), f"{done}/{total}" if total else "", f"{tdone}/{ttotal}" if ttotal else "",
                       f"${p.total_cost:,.2f}" if p.receipts else "")
             first = False
     console.print(t)
@@ -867,7 +867,8 @@ def _print_order(ws: Workspace, areas: list[str] | None = None) -> None:
         console.print(f"[bold]{n}. {a} ({counts.get(a, 0)})[/] [dim]({how})[/]{flag}", highlight=False)
         for i, p in enumerate(ps, 1):
             closed = " [dim]closed[/]" if p.status == "closed" else ""
-            console.print(f"   {i:3}. {p.title}{closed}", highlight=False)
+            tdone, ttotal = p.task_progress
+            console.print(f"   {i:3}. {p.title} ({ttotal - tdone}){closed}", highlight=False)
         if not ps:
             console.print("[dim]        no projects[/]")
 
