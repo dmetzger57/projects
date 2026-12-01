@@ -68,6 +68,7 @@ if args.count == 4, args[1] == "--mutate" {
         try Ops.setTask(ws, photo, index: 1, done: true)        // done: settles at the bottom
         try Ops.editTask(ws, photo, index: 0, text: "Order Epson FF-680W")
         try Ops.setTaskReminder(ws, photo, index: 0, when: "2026-11-10T09:00")   // kept through the edits below
+        try Ops.setTaskSchedule(ws, photo, index: 0, day: "2099-01-15")          // far off: not delivered
         try Ops.removeTask(ws, photo, index: 1)                 // "Temporary"
         try Ops.addTask(ws, photo, "Move me to the top")        // added above the done task
         try Ops.moveTask(ws, photo, from: 1, to: 0)
@@ -994,6 +995,102 @@ test("move a task to another project") {
     do { try Ops.moveTaskTo(ws, shed, index: 9, to: roof) } catch { threw += 1 }
     eq(threw, 4, "refusals")
     eq(ws.load(shed.url).tasks.count, 2, "refusals change nothing")
+}
+
+test("schedule marker: identical output to projkit (same literals as tests/test_schedule.py)") {
+    let body = "\n## Tasks\n- [ ] Mow the lawn <!-- task:ab12cd34 -->\n  - Front and back\n- [x] Buy seed\n"
+    let s1 = ReadmeBody.splitScheduled("Mow <!-- scheduled:2026-12-05 -->")
+    check(s1.0 == "Mow" && s1.1 == "2026-12-05" && !s1.2, "parse")
+    let s2 = ReadmeBody.splitScheduled("Mow <!-- scheduled:2026-12-05 added -->")
+    check(s2.0 == "Mow" && s2.1 == "2026-12-05" && s2.2, "parse added")
+    check(ReadmeBody.splitScheduled("Plain").1 == nil, "no marker")
+    var b = try ReadmeBody.setTaskScheduled(body, index: 0, day: "2026-12-05")
+    eq(b, "\n## Tasks\n- [ ] Mow the lawn <!-- scheduled:2026-12-05 --> <!-- task:ab12cd34 -->\n"
+        + "  - Front and back\n- [x] Buy seed\n")
+    let t = ReadmeBody.tasks(b)
+    eq(t.map(\.text), ["Mow the lawn", "Buy seed"])
+    eq(t.map(\.scheduled), ["2026-12-05", nil])
+    eq(t.map(\.scheduledAdded), [false, false])
+    eq(t.map(\.linkID), ["ab12cd34", nil])
+    b = try ReadmeBody.setTaskReminder(b, index: 0, when: "2026-12-05T09:00")
+    check(b.contains("- [ ] Mow the lawn <!-- scheduled:2026-12-05 --> <!-- reminder:2026-12-05T09:00 --> <!-- task:ab12cd34 -->\n"), "reminder after it")
+    b = try ReadmeBody.editTask(b, index: 0, text: "Mow the lawns")
+    check(b.contains("- [ ] Mow the lawns <!-- scheduled:2026-12-05 --> <!-- reminder:2026-12-05T09:00 --> <!-- task:ab12cd34 -->\n"), "edit keeps both")
+    b = try ReadmeBody.setTaskScheduled(b, index: 0, day: "2026-12-05", added: true)
+    check(b.contains("- [ ] Mow the lawns <!-- scheduled:2026-12-05 added --> <!-- reminder:2026-12-05T09:00 --> <!-- task:ab12cd34 -->\n"), "added")
+    b = try ReadmeBody.setTaskArchived(b, index: 0, date: "2026-12-06", from: "House")
+    check(b.contains("- [ ] Mow the lawns <!-- scheduled:2026-12-05 added --> <!-- reminder:2026-12-05T09:00 -->"
+        + " <!-- archived:2026-12-06 from:House --> <!-- task:ab12cd34 -->\n"), "archive marker after")
+    eq(ReadmeBody.tasks(b)[0].scheduled, "2026-12-05")
+    b = try ReadmeBody.setTaskArchived(b, index: 0, date: nil, from: nil)
+    b = try ReadmeBody.setTaskReminder(b, index: 0, when: nil)
+    b = try ReadmeBody.setTaskScheduled(b, index: 0, day: nil)
+    check(b.hasPrefix("\n## Tasks\n- [ ] Mow the lawns <!-- task:ab12cd34 -->\n  - Front and back\n"), "clear keeps id")
+    var threw = false
+    do { _ = try ReadmeBody.setTaskScheduled(body, index: 0, day: "tomorrow") } catch { threw = true }
+    check(threw, "bad date refused")
+}
+
+test("schedule label (same literals as tests/test_schedule.py)") {
+    eq(Ops.scheduleLabel("2026-12-01", today: "2026-12-01"), "Today")
+    eq(Ops.scheduleLabel("2026-12-02", today: "2026-12-01"), "Tomorrow")
+    eq(Ops.scheduleLabel("2026-12-05", today: "2026-12-01"), "Sat, Dec 5")
+    eq(Ops.scheduleLabel("2027-01-04", today: "2026-12-01"), "Mon, Jan 4, 2027")
+}
+
+test("schedule: deliver into Today and Week, remove (same steps as tests/test_schedule.py)") {
+    let ws = try tempWorkspace()
+    let p = try Ops.newProject(ws, title: "Garden", area: "House")
+    for t in ["Mow", "Weed", "Plant bulbs", "Rake"] { try Ops.addTask(ws, p, t) }
+    let d = "2026-12-01"
+    func texts(_ q: Project?) -> [String] { q?.tasks.map(\.text) ?? [] }
+    func at(_ q: Project, _ text: String) -> Int { ws.load(q.url).tasks.first { $0.text.hasPrefix(text) }!.index }
+    func refused(_ f: () throws -> Void) -> Bool { do { try f(); return false } catch { return true } }
+    check(refused { try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Mow"), day: "2026-11-30", today: d) }, "past")
+    check(refused { try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Mow"), day: "2026-02-30", today: d) }, "no such date")
+    try Ops.addTask(ws, try Ops.ensureToday(ws), "Call bank")
+    check(refused { try Ops.setTaskSchedule(ws, ws.today()!, index: 0, day: "2026-12-05", today: d) }, "only a project's tasks")
+    try Ops.removeTask(ws, ws.today()!, index: 0)
+    try Ops.removeTask(ws, ws.week()!, index: 0)
+
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Mow"), day: "2026-12-03", today: d)
+    let mow0 = ws.load(p.url).tasks[0]
+    check(mow0.scheduled == "2026-12-03" && !mow0.scheduledAdded, "scheduled, not yet added")
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Weed"), day: "2026-12-05", today: d)
+    eq(try Ops.deliverScheduled(ws, today: d), 0, "not yet")
+    eq(texts(ws.today()), [])
+
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-03"), 1, "Mow's day")
+    eq(texts(ws.today()), ["Mow"]); eq(texts(ws.week()), ["Mow"])
+    let mow = ws.load(p.url).tasks[0]
+    check(mow.scheduledAdded && mow.linkID == ws.today()!.tasks[0].linkID && mow.linkID == ws.week()!.tasks[0].linkID, "linked")
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-03"), 0, "once only")
+    try Ops.removeTask(ws, ws.today()!, index: 0)                                   // taken off Today: stays off
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-04"), 0); eq(texts(ws.today()), [])
+
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-09"), 1, "Weed, days late")
+    eq(texts(ws.today()), ["Weed"]); eq(texts(ws.week()), ["Mow", "Weed"])
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Weed"), day: nil, today: d)   // date removed: off both
+    eq(ws.load(p.url).tasks[1].scheduled, nil)
+    eq(texts(ws.today()), []); eq(texts(ws.week()), ["Mow"])
+
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Plant"), day: "2026-12-01", today: d)   // today: straight in
+    check(ws.load(p.url).tasks[2].scheduledAdded, "added right away")
+    eq(texts(ws.today()), ["Plant bulbs"]); check(texts(ws.week()).contains("Plant bulbs"), "in Week")
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Plant"), day: "2026-12-08", today: d)   // moved later: off both
+    eq(texts(ws.today()), []); check(!texts(ws.week()).contains("Plant bulbs"), "off Week")
+    eq(ws.load(p.url).tasks[2].scheduled, "2026-12-08")
+
+    try Ops.setTask(ws, ws.load(p.url), index: at(p, "Rake"), done: true)          // done tasks can't be scheduled
+    check(refused { try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Rake"), day: "2026-12-05", today: d) }, "done")
+    try Ops.setTask(ws, ws.load(p.url), index: at(p, "Plant"), done: true)         // nor delivered
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-09"), 0)
+
+    let q = try Ops.newProject(ws, title: "Shed", area: "House")
+    try Ops.addTask(ws, q, "Paint")
+    try Ops.setTaskSchedule(ws, ws.load(q.url), index: 0, day: "2026-12-02", today: d)
+    _ = try Ops.close(ws, ws.load(q.url))                                            // closed projects are skipped
+    eq(try Ops.deliverScheduled(ws, today: "2026-12-09"), 0)
 }
 
 print("\n\(passed) checks passed, \(failures) failed")

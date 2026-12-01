@@ -16,8 +16,12 @@ overview order (tap a project's name to open it); tap a task's circle to mark it
 Today copy; Undo appears at the top), or swipe right › Done; tap **Select** to pick tasks (or Select All per
 project) and Copy to Today, or swipe right › Today on one; filter with search; tasks already in Today show ☀; ⋯ › Edit… edits a task's
 text and ↗ opens its project scrolled to it; the ⋯ menu (or long-press) also has Add Note…, Take/Choose Photo…,
-Add Link… and Add Reminder…, plus Remove Link and Delete Photo when the task has some, and a left swipe has Edit, Note, Remind and Open; each task shows its notes,
-links, photo count and reminder ·
+Add Link…, Schedule… (Remove Date) and Add Reminder…, plus Remove Link and Delete Photo when the task has some, and a left swipe has Edit, Note, Remind and Open; each task shows its notes,
+links, photo count, scheduled date and reminder ·
+**Scheduled tasks:** swipe right on a project's task › Schedule (or long-press › Schedule…) and pick a day,
+today or later: on that day the task goes into Today and Week (today's date adds it right away). The task shows
+"Scheduled Fri, Dec 5" (tap it to change the date); long-press › Remove Date takes it off Today and Week again.
+Taking it off Today by hand doesn't bring it back ·
 **Reminders:** swipe right on a task (or long-press › Add Reminder…) to create an Apple Reminder in the
 “Projects Tasks” list: the text starts as the task's and can be edited, pick the date and time; the task then
 shows 🔔 with the time (long-press › Forget Reminder clears that; the reminder stays in Reminders) ·

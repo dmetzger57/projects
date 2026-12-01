@@ -317,6 +317,40 @@ def _print_task_details(t: dict) -> None:
         console.print(f"       {j}. {icon} {f['name']}  [dim]{f['target']}[/]", highlight=False)
 
 
+def _sched(t: dict) -> str:
+    return f"  [blue]🗓 {ops.schedule_label(t['scheduled'])}[/]" if t["scheduled"] else ""
+
+
+DayArg = typer.Argument(None, metavar="DATE", help="YYYY-MM-DD, today, tomorrow, or +N (days from today)")
+
+
+def _parse_day(raw: str | None) -> str:
+    """ "2026-12-05", "today", "tomorrow", "+3" -> "YYYY-MM-DD"."""
+    import datetime as dt
+    v = (raw or "").strip().lower()
+    today = dt.date.today()
+    if v == "today":
+        return today.isoformat()
+    if v == "tomorrow":
+        return (today + dt.timedelta(days=1)).isoformat()
+    if v.startswith("+") and v[1:].isdigit():
+        return (today + dt.timedelta(days=int(v[1:]))).isoformat()
+    if not v:
+        _fail("give a DATE (YYYY-MM-DD, today, tomorrow or +N), or --clear")
+    return v
+
+
+def _schedule(ws: Workspace, p: Project, task: str, day: str | None, clear: bool) -> None:
+    if clear:
+        t = _run(ops.set_task_schedule, ws, p, task, None)
+        console.print(f"removed the date (off Today and Week): {t['text']}", highlight=False)
+        return
+    t = _run(ops.set_task_schedule, ws, p, task, _parse_day(day))
+    note = "added to Today and Week" if t["scheduled_added"] else "goes into Today and Week that day"
+    console.print(f"[blue]🗓 scheduled[/] for {ops.schedule_label(t['scheduled'])}: {t['text']}  [dim]({note})[/]",
+                  highlight=False)
+
+
 @task_app.command("ls")
 def task_ls(project: str,
             archived: bool = typer.Option(False, "--archived", "-A", help="Also list this project's archived tasks"),
@@ -328,7 +362,7 @@ def task_ls(project: str,
         sun = "  [yellow]☀ in Today[/]" if t["id"] in in_today else ""
         cal = "  [magenta]📅 in Week[/]" if t["id"] in in_week else ""
         bell = f"  [cyan]⏰ {reminders.reminder_label(t['reminder'])}[/]" if t["reminder"] else ""
-        console.print(f"{i:3}. {'[green]✔[/]' if t['done'] else '☐'} {t['text']}{sun}{cal}{bell}", highlight=False)
+        console.print(f"{i:3}. {'[green]✔[/]' if t['done'] else '☐'} {t['text']}{sun}{cal}{_sched(t)}{bell}", highlight=False)
         _print_task_details(t)
     if not p.tasks:
         console.print("[dim]No tasks.[/]")
@@ -445,6 +479,15 @@ def task_remind(project: str, task: str,
                   f"[dim](Reminders › {reminders.REMINDER_LIST})[/]", highlight=False)
 
 
+@task_app.command("schedule")
+def task_schedule(project: str, task: str, day: Optional[str] = DayArg,
+                  clear: bool = typer.Option(False, "--clear", help="Remove the date (the task leaves Today and Week)"),
+                  root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Schedule a task for a date: on that day it goes into Today and Week."""
+    ws = _ws(root, receipts)
+    _schedule(ws, _pick(ws, project), task, day, clear)
+
+
 @task_app.command("archive")
 def task_archive(project: str, task: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
     """Move a task (with its notes and attachments) to the Archive."""
@@ -505,7 +548,7 @@ def today_ls(ctx: typer.Context, root: Optional[Path] = RootOpt, receipts: Optio
     if ctx.invoked_subcommand:
         return
     ws = _ws(root, receipts)
-    t = ws.today()
+    t = ops.today_list(ws)
     tasks = t.tasks if t else []
     src = ops.today_sources(ws)
     for i, x in enumerate(tasks, 1):
@@ -689,7 +732,7 @@ def tasks_ls(ctx: typer.Context,
             console.print(f"\n[bold]{p.title}[/]  [dim]{g['area']} · {status_label(p.status)}[/]", highlight=False)
             last = p
         sun = "  [yellow]☀ in Today[/]" if t["id"] in in_today else ""
-        console.print(f"{n:4}. ☐ {t['text']}{sun}", highlight=False)
+        console.print(f"{n:4}. ☐ {t['text']}{sun}{_sched(t)}", highlight=False)
         shown += 1
     if not shown:
         console.print("[dim]No open tasks.[/]" if not (q or area) else "[dim]No matching open tasks.[/]")
@@ -713,7 +756,7 @@ def tasks_show(number: int = typer.Argument(..., help="Task number from `proj ta
                   highlight=False)
     sun = "  [yellow]☀ in Today[/]" if t["id"] in ops.today_ids(ws) else ""
     bell = f"  [cyan]⏰ {reminders.reminder_label(t['reminder'])}[/]" if t["reminder"] else ""
-    console.print(f"  ☐ {t['text']}{sun}{bell}", highlight=False)
+    console.print(f"  ☐ {t['text']}{sun}{_sched(t)}{bell}", highlight=False)
     _print_task_details(t)
     for j, ph in enumerate(t["photos"], 1):
         console.print(f"       {j}. 📷 {ph['note'] or ph['path']}  [dim]{ph['path']}[/]", highlight=False)
@@ -793,6 +836,16 @@ def tasks_remind(number: int = typer.Argument(..., help="Task number from `proj 
     t = _run(reminders.schedule_task_reminder, g["project"], str(i + 1), when, text)
     console.print(f"[green]⏰ reminder set[/] for {reminders.reminder_label(t['reminder'])}: {text or t['text']}  "
                   f"[dim]· {g['project'].title}[/]", highlight=False)
+
+
+@tasks_app.command("schedule")
+def tasks_schedule(number: int = typer.Argument(..., help="Task number from `proj tasks`"), day: Optional[str] = DayArg,
+                   clear: bool = typer.Option(False, "--clear", help="Remove the date (the task leaves Today and Week)"),
+                   root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Schedule an open task for a date: on that day it goes into Today and Week."""
+    ws = _ws(root, receipts)
+    g, i, _ = _open_row(ws, number)
+    _schedule(ws, g["project"], str(i + 1), day, clear)
 
 
 @tasks_app.command("today")

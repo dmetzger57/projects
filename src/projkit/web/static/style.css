@@ -263,6 +263,8 @@ details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin
 .pin-mark { font-size: 0.85em; }
 .reminder-mark { color: var(--accent); font-weight: 600; }
 .reminder-mark .x { font-size: 12px; padding: 0 4px; }
+.schedule-mark { color: var(--info); font-weight: 600; }
+.schedule-mark .x { font-size: 12px; padding: 0 4px; }
 .today-col { max-width: 760px; }
 .open-tasks-head { gap: 10px; flex-wrap: wrap; }
 .open-filter { flex: 1; min-width: 160px; }

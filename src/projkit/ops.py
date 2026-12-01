@@ -13,7 +13,7 @@ from pathlib import Path
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
-from .project import (FILE_RE, split_task_text, split_archived, split_reminder, FORMAT_VERSION, ProjectError, README, STATUSES, COMPLETED_ON_HOLD, URL_SCHEME_RE, Project, file_line_indices,
+from .project import (FILE_RE, split_task_text, split_archived, split_reminder, split_scheduled, FORMAT_VERSION, ProjectError, README, STATUSES, COMPLETED_ON_HOLD, URL_SCHEME_RE, Project, file_line_indices,
                       parse_file_line, section_bounds, task_blocks, task_file_indices, task_line_indices,
                       task_note_indices, PHOTO_DIR, parse_photo_line, photo_line_indices, task_photo_indices)
 from .workspace import ARCHIVE_DIR, BACKLOG_STEM, OVERVIEW_STEM, TODAY_DIR, WEEK_DIR, Workspace
@@ -336,13 +336,14 @@ def body_set_task(body: str, index: int, done: bool) -> str:
 
 
 def body_edit_task(body: str, index: int, text: str) -> str:
-    """Replaces the task's text, keeping its done mark, reminder, archive marker and Today link id."""
+    """Replaces the task's text, keeping its done mark, scheduled date, reminder, archive marker and Today link id."""
     lines, i = _task_line(body, index)
     visible, tid = split_task_text(lines[i][6:])
     rest, date, source = split_archived(visible)
-    reminder = split_reminder(rest)[1]
-    lines[i] = (lines[i][:6] + _clean_task(text) + _reminder_suffix(reminder) + _archived_suffix(date, source)
-                + _task_suffix(tid))
+    rest, reminder = split_reminder(rest)
+    _, day, added = split_scheduled(rest)
+    lines[i] = (lines[i][:6] + _clean_task(text) + _scheduled_suffix(day, added) + _reminder_suffix(reminder)
+                + _archived_suffix(date, source) + _task_suffix(tid))
     return "\n".join(lines) + "\n"
 
 
@@ -396,6 +397,25 @@ def body_set_task_reminder(body: str, index: int, when: str | None) -> str:
     rest, date, source = split_archived(visible)
     text = split_reminder(rest)[0]
     lines[i] = lines[i][:6] + text + _reminder_suffix(when) + _archived_suffix(date, source) + _task_suffix(tid)
+    return "\n".join(lines) + "\n"
+
+
+def _scheduled_suffix(day: str | None, added: bool = False) -> str:
+    return f" <!-- scheduled:{day}{' added' if added else ''} -->" if day else ""
+
+
+def body_set_task_scheduled(body: str, index: int, day: str | None, added: bool = False) -> str:
+    """Sets (or with None, clears) the date task `index` is scheduled for ("YYYY-MM-DD"), and whether it was
+    already added to Today; keeps its reminder, archive marker and link id."""
+    if day is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise OpError(f"scheduled date must be YYYY-MM-DD, not '{day}'")
+    lines, i = _task_line(body, index)
+    visible, tid = split_task_text(lines[i][6:])
+    rest, date, source = split_archived(visible)
+    rest, reminder = split_reminder(rest)
+    text = split_scheduled(rest)[0]
+    lines[i] = (lines[i][:6] + text + _scheduled_suffix(day, added) + _reminder_suffix(reminder)
+                + _archived_suffix(date, source) + _task_suffix(tid))
     return "\n".join(lines) + "\n"
 
 
@@ -511,6 +531,80 @@ def set_task_reminder(p: Project, ref: str, when: str | None) -> dict:
     p.body = body_set_task_reminder(p.body, i, when)
     p.save()
     return p.tasks[i]
+
+
+def schedule_label(day: str, today: dt.date | None = None) -> str:
+    """"Today", "Tomorrow", "Fri, Dec 5" (with the year when it isn't this year). Mirrors ProjKit `scheduleLabel`."""
+    d = dt.date.fromisoformat(day)
+    today = today or _today()
+    if d == today:
+        return "Today"
+    if d == today + dt.timedelta(days=1):
+        return "Tomorrow"
+    s = f"{d:%a}, {d:%b} {d.day}"
+    return s if d.year == today.year else f"{s}, {d.year}"
+
+
+def _check_schedule_date(day: str, today: dt.date) -> str:
+    try:
+        d = dt.date.fromisoformat(day) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else None
+    except ValueError:
+        d = None
+    if d is None:
+        raise OpError(f"scheduled date must be a date YYYY-MM-DD, not '{day}'")
+    if d < today:
+        raise OpError(f"{day} has passed: schedule a task for today or later")
+    return day
+
+
+def set_task_schedule(ws: Workspace, p: Project, ref: str, day: str | None,
+                      today: dt.date | None = None) -> dict:
+    """Schedules a project's task for `day` ("YYYY-MM-DD", today or later), or with None removes its date.
+    Either way its copies leave Today and Week (it's not for today any more); a task scheduled for today
+    goes straight back onto both (`deliver_scheduled`). Setting the date a task already has changes
+    nothing. Mirrors ProjKit `Ops.setTaskSchedule`."""
+    if ws.is_list(p) or ws.is_archive(p):
+        raise OpError("only a project's tasks can be scheduled")
+    today = today or _today()
+    i = _task_index(p, ref)
+    t = p.tasks[i]
+    if day is not None:
+        _check_schedule_date(day, today)
+        if t["done"]:
+            raise OpError(f"“{t['text']}” is already done")
+        if day == t["scheduled"]:
+            return t
+    elif t["scheduled"] is None:
+        return t
+    p.body = body_set_task_scheduled(p.body, i, day)
+    p.save()
+    if t["id"]:
+        _drop_from_today(ws, {t["id"]})
+        _drop_from_week(ws, {t["id"]})
+    if day is not None and day <= today.isoformat():
+        deliver_scheduled(ws, today)
+    return Project.load(p.dir).tasks[i]
+
+
+def deliver_scheduled(ws: Workspace, today: dt.date | None = None) -> int:
+    """Copies every open task whose scheduled date has come into Today (and so Week), once: its marker
+    then reads "added", so removing it from Today doesn't bring it back. Closed projects are skipped.
+    Front ends call this whenever Today or Week is shown. Returns how many tasks were added.
+    Mirrors ProjKit `Ops.deliverScheduled`."""
+    day = (today or _today()).isoformat()
+    added = 0
+    for p in ws.projects(include_closed=False):
+        if p.legacy or p.parse_error or p.status == "closed" or ws.is_in_closed(p):
+            continue
+        due = [i for i, t in enumerate(p.tasks)
+               if t["scheduled"] and not t["scheduled_added"] and not t["done"] and t["scheduled"] <= day]
+        for i in due:
+            x, _ = copy_to_today(ws, p, str(i + 1))     # gives the task a link id (saved) if it had none
+            _add_to_week(ws, x["text"], x["id"])          # also when it was in Today already
+            p.body = body_set_task_scheduled(p.body, i, p.tasks[i]["scheduled"], added=True)
+            p.save()
+            added += 1
+    return added
 
 
 def move_task(p: Project, ref: str, position: int) -> dict:
@@ -1639,6 +1733,28 @@ def copy_many_to_today(ws: Workspace, picks: list[tuple[Project, int]]) -> int:
     return added
 
 
+def today_list(ws: Workspace) -> Project:
+    """The Today list as front ends show it: created if missing, with tasks whose scheduled date has come."""
+    ensure_today(ws)
+    deliver_scheduled(ws)
+    return ws.today()
+
+
+def _drop_from_today(ws: Workspace, ids: set[str]) -> int:
+    """Removes Today's copies of the tasks with these link ids."""
+    t = ws.today()
+    if t is None or t.parse_error or not ids:
+        return 0
+    drop = [i for i, x in enumerate(t.tasks) if x["id"] in ids]
+    body = t.body
+    for i in reversed(drop):
+        body = body_remove_task(body, i)
+    if drop:
+        t.body = body
+        t.save()
+    return len(drop)
+
+
 def clear_today_done(ws: Workspace) -> int:
     """Removes ticked-off tasks from Today (their originals are untouched). Returns how many."""
     today = ws.today()
@@ -1684,8 +1800,10 @@ def ensure_week(ws: Workspace) -> Project:
 
 
 def week_list(ws: Workspace) -> Project:
-    """The Week list as front ends show it: created if missing, finished tasks pruned."""
+    """The Week list as front ends show it: created if missing, with tasks whose scheduled date has come,
+    finished tasks pruned."""
     ensure_week(ws)
+    deliver_scheduled(ws)
     prune_week(ws)
     return ws.week()
 

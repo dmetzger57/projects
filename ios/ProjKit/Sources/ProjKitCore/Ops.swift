@@ -617,6 +617,80 @@ public enum Ops {
         try editBody(ws, p) { try ReadmeBody.setTaskReminder($0, index: index, when: when) }
     }
 
+    // MARK: Scheduled tasks — mirrors projkit/ops.py (schedule_label, set_task_schedule, deliver_scheduled)
+
+    /// "Today", "Tomorrow", "Fri, Dec 5" (with the year when it isn't this year). Mirrors projkit `schedule_label`.
+    public static func scheduleLabel(_ day: String, today: String = ISODate.string()) -> String {
+        guard let d = ISODate.date(day), let t = ISODate.date(today) else { return day }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        if day == today { return "Today" }
+        if let next = cal.date(byAdding: .day, value: 1, to: t), ISODate.string(next) == day { return "Tomorrow" }
+        let f = DateFormatter()
+        f.calendar = cal
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = cal.component(.year, from: d) == cal.component(.year, from: t) ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+        return f.string(from: d)
+    }
+
+    /// Schedules a project's task for `day` ("YYYY-MM-DD", today or later), or with nil removes its date.
+    /// Either way its copies leave Today and Week (it's not for today any more); a task scheduled for today
+    /// goes straight back onto both (`deliverScheduled`). Setting the date a task already has changes
+    /// nothing. Mirrors projkit `ops.set_task_schedule`.
+    public static func setTaskSchedule(_ ws: Workspace, _ p: Project, index: Int, day: String?,
+                                       today: String = ISODate.string()) throws {
+        guard !ws.isList(p) else { throw OpError("only a project's tasks can be scheduled") }
+        let tasks = try fresh(ws, p).tasks
+        guard tasks.indices.contains(index) else { throw OpError("no task #\(index + 1)") }
+        let t = tasks[index]
+        if let day {
+            guard ISODate.date(day) != nil else { throw OpError("scheduled date must be a date YYYY-MM-DD, not '\(day)'") }
+            guard day >= today else { throw OpError("\(day) has passed: schedule a task for today or later") }
+            guard !t.done else { throw OpError("“\(t.text)” is already done") }
+            if day == t.scheduled { return }
+        } else if t.scheduled == nil {
+            return
+        }
+        try editBody(ws, p) { try ReadmeBody.setTaskScheduled($0, index: index, day: day) }
+        if let id = t.linkID {
+            try dropFromToday(ws, ids: [id])
+            try dropFromWeek(ws, ids: [id])
+        }
+        if let day, day <= today { try deliverScheduled(ws, today: today) }
+    }
+
+    /// Copies every open task whose scheduled date has come into Today (and so Week), once: its marker
+    /// then reads "added", so removing it from Today doesn't bring it back. Closed projects are skipped.
+    /// Front ends call this whenever Today or Week is shown. Returns how many tasks were added.
+    /// Mirrors projkit `ops.deliver_scheduled`.
+    @discardableResult
+    public static func deliverScheduled(_ ws: Workspace, today: String = ISODate.string()) throws -> Int {
+        var added = 0
+        for p in ws.projects(includeClosed: false) where p.document != nil && p.status != "closed" && !ws.isInClosed(p) {
+            let due = p.tasks.filter { t in
+                guard let d = t.scheduled else { return false }
+                return !t.scheduledAdded && !t.done && d <= today
+            }
+            for t in due {
+                try copyToToday(ws, p, index: t.index)       // gives the task a link id (saved) if it had none
+                guard let x = try fresh(ws, p).tasks.first(where: { $0.index == t.index }), let id = x.linkID else { continue }
+                try addToWeek(ws, text: x.text, id: id)       // also when it was in Today already
+                try editBody(ws, p) { try ReadmeBody.setTaskScheduled($0, index: t.index, day: t.scheduled, added: true) }
+                added += 1
+            }
+        }
+        return added
+    }
+
+    /// Removes Today's copies of the tasks with these link ids.
+    static func dropFromToday(_ ws: Workspace, ids: Set<String>) throws {
+        guard let t = ws.today(), t.document != nil, !ids.isEmpty else { return }
+        let drop = t.tasks.filter { $0.linkID.map(ids.contains) ?? false }.map(\.index)
+        guard !drop.isEmpty else { return }
+        try editBody(ws, t) { body in try drop.reversed().reduce(body) { try ReadmeBody.removeTask($0, index: $1) } }
+    }
+
     public static func moveTask(_ ws: Workspace, _ p: Project, from: Int, to: Int) throws {
         try editBody(ws, p) { try ReadmeBody.moveTask($0, index: from, to: to) }
     }

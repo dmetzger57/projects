@@ -11,7 +11,10 @@ struct TodayView: View {
                 .navigationDestination(for: String.self) { ProjectDetailView(folder: $0) }
         }
         .task {
-            if model.today == nil { await model.perform { try Ops.ensureToday($0) } }
+            await model.perform { ws in             // tasks whose scheduled date has come land here
+                try Ops.ensureToday(ws)
+                try Ops.deliverScheduled(ws)
+            }
         }
     }
 }

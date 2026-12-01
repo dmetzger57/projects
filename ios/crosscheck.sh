@@ -40,6 +40,8 @@ assert [(f["name"], f["target"], f["kind"]) for f in p.tasks[1]["files"]] == [
 assert ops.add_task_file(p, "Order", "https://b-h.example/epson")["name"] == "b-h.example"
 assert p.tasks[1]["notes"] == ["Ask about the 3-year warranty", "Check B&H and Adorama prices"], p.tasks[1]
 assert p.tasks[1]["reminder"] == "2026-11-10T09:00", p.tasks[1]   # reminder recorded by Swift
+assert (p.tasks[1]["scheduled"], p.tasks[1]["scheduled_added"]) == ("2099-01-15", False), p.tasks[1]   # scheduled by Swift
+assert "Order Epson FF-680W <!-- scheduled:2099-01-15 --> <!-- reminder:2026-11-10T09:00 -->" in p.body
 assert [ph["note"] for ph in p.photos] == ["Shelf (old) scanner"], p.photos     # photos written by Swift
 assert [ph["note"] for ph in p.tasks[1]["photos"]] == ["Quote"], p.tasks[1]
 assert all((p.dir / ph["path"]).is_file() for ph in p.photos + p.tasks[1]["photos"])

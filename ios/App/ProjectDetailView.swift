@@ -96,6 +96,7 @@ struct ProjectDetailView: View {
     @State private var deletingArchived: ProjectTask?
     @State private var movingTask: ProjectTask?           // "Move to Project…"
     @State private var remindingTask: ProjectTask?        // "Add Reminder…" (Apple Reminders)
+    @State private var schedulingTask: ProjectTask?       // "Schedule…": the date it goes into Today and Week
     @FocusState private var goalFieldFocused: Bool
 
     var body: some View {
@@ -104,6 +105,7 @@ struct ProjectDetailView: View {
                 content(p)
                     // here, not in projectContent: Today's task rows offer "Add Reminder…" too
                     .sheet(item: $remindingTask) { t in ReminderSheet(task: t, project: p) }
+                    .sheet(item: $schedulingTask) { t in ScheduleSheet(task: t, project: p) }
                     .task(id: focusTask) {
                         guard let i = focusTask, p.tasks.indices.contains(i) else { return }
                         try? await Task.sleep(for: .milliseconds(350))     // let the List lay out first
@@ -786,6 +788,10 @@ struct ProjectDetailView: View {
                                 .font(.caption.weight(.semibold)).foregroundStyle(.purple)
                                 .accessibilityLabel("On this week’s list. Ticking it here or there ticks both.")
                         }
+                        if !isList, let day = t.scheduled {
+                            ScheduledLabel(day: day, added: t.scheduledAdded)
+                                .onTapGesture { if !t.done { schedulingTask = t } }
+                        }
                         if let when = t.reminder {
                             Label("Reminder \(Reminders.label(when))", systemImage: "bell.fill")
                                 .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
@@ -848,6 +854,10 @@ struct ProjectDetailView: View {
                         Button { movingTask = t } label: { Label("Move", systemImage: "arrow.right.doc.on.clipboard") }
                             .tint(.teal)
                     }
+                    if !isList && !t.done {
+                        Button { schedulingTask = t } label: { Label("Schedule", systemImage: "calendar.badge.clock") }
+                            .tint(.blue)
+                    }
                     Button { remindingTask = t } label: { Label("Remind", systemImage: "bell") }
                         .tint(.purple)
                 }
@@ -883,6 +893,20 @@ struct ProjectDetailView: View {
                             Label("In Week", systemImage: "calendar")
                         } else {
                             Button { copyToWeek(p, t) } label: { Label("Copy to Week", systemImage: "calendar") }
+                        }
+                    }
+                    if !isList && (!t.done || t.scheduled != nil) {
+                        Section("Schedule") {
+                            if !t.done {
+                                Button { schedulingTask = t } label: {
+                                    Label(t.scheduled == nil ? "Schedule…" : "Change Date…", systemImage: "calendar.badge.clock")
+                                }
+                            }
+                            if t.scheduled != nil {
+                                Button {
+                                    Task { await model.perform { try Ops.setTaskSchedule($0, p, index: t.index, day: nil) } }
+                                } label: { Label("Remove Date", systemImage: "calendar.badge.minus") }
+                            }
                         }
                     }
                     Section("Reminder") {

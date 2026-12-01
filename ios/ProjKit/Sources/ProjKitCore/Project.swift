@@ -60,6 +60,10 @@ public struct ProjectTask: Identifiable, Hashable, Sendable {
     public var archivedFrom: String? = nil
     /// An Apple Reminder was scheduled for this task, at this local time ("YYYY-MM-DDTHH:MM").
     public var reminder: String? = nil
+    /// The date the task is to be done ("YYYY-MM-DD"); on that date it goes into Today and Week.
+    public var scheduled: String? = nil
+    /// Whether it was already added to Today for that date (so removing it from Today doesn't bring it back).
+    public var scheduledAdded: Bool = false
     public var id: Int { index }
 }
 
@@ -111,6 +115,17 @@ public enum ISODate {
     }
     public static func isValid(_ s: String) -> Bool {
         s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+    }
+    /// The local-midnight date of "YYYY-MM-DD", or nil when it isn't a real date (2026-02-30).
+    public static func date(_ s: String) -> Date? {
+        guard isValid(s) else { return nil }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        f.isLenient = false
+        return f.date(from: s)
     }
 }
 
@@ -297,7 +312,8 @@ public enum ReadmeBody {
             let raw = parseTask(lines[b.start])!
             let (visible, linkID) = splitTaskText(raw.text)
             let (rest, archived, from) = splitArchived(visible)
-            let (text, reminder) = splitReminder(rest)
+            let (rest2, reminder) = splitReminder(rest)
+            let (text, scheduled, added) = splitScheduled(rest2)
             let t = (done: raw.done, text: text)
             let files = taskFileIndices(lines, b).enumerated().map { k, j in
                 let f = parseFileLine(stripIndent(lines[j]))!
@@ -309,7 +325,8 @@ public enum ReadmeBody {
                 return ProjectPhoto(index: k, note: ph.note, path: ph.path)
             }
             return ProjectTask(index: n, text: t.text, done: t.done, files: files, notes: notes, photos: photos,
-                               linkID: linkID, archived: archived, archivedFrom: from, reminder: reminder)
+                               linkID: linkID, archived: archived, archivedFrom: from, reminder: reminder,
+                               scheduled: scheduled, scheduledAdded: added)
         }
     }
 
@@ -388,7 +405,9 @@ public enum ReadmeBody {
         var (lines, i) = try taskLine(body, index)
         let (visible, id) = splitTaskText(String(lines[i].dropFirst(6)))
         let (rest, date, from) = splitArchived(visible)
-        lines[i] = String(lines[i].prefix(6)) + (try cleanTask(text)) + reminderSuffix(splitReminder(rest).1)
+        let (rest2, reminder) = splitReminder(rest)
+        let (_, day, added) = splitScheduled(rest2)
+        lines[i] = String(lines[i].prefix(6)) + (try cleanTask(text)) + scheduledSuffix(day, added) + reminderSuffix(reminder)
             + archivedSuffix(date, from) + taskSuffix(id)
         return lines.joined(separator: "\n") + "\n"
     }
@@ -420,6 +439,39 @@ public enum ReadmeBody {
         let (rest, date, from) = splitArchived(visible)
         lines[i] = String(lines[i].prefix(6)) + splitReminder(rest).0 + reminderSuffix(when)
             + archivedSuffix(date, from) + taskSuffix(id)
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: Scheduled marker — byte-identical with projkit (SCHEDULED_RE, split_scheduled, body_set_task_scheduled)
+
+    static let scheduledRegex = try! NSRegularExpression(
+        pattern: #"\s*<!--\s*scheduled:(\d{4}-\d{2}-\d{2})(\s+added)?\s*-->\s*$"#)
+
+    /// (text, scheduled date "YYYY-MM-DD" or nil, whether it was added to Today) of a task's text
+    /// (link id, archive marker and reminder already removed).
+    public static func splitScheduled(_ text: String) -> (String, String?, Bool) {
+        let ns = text as NSString
+        guard let m = scheduledRegex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else {
+            return (text.trimmingCharacters(in: .whitespaces), nil, false)
+        }
+        return (ns.substring(to: m.range.location).trimmingCharacters(in: .whitespaces),
+                ns.substring(with: m.range(at: 1)), m.range(at: 2).location != NSNotFound)
+    }
+
+    static func scheduledSuffix(_ day: String?, _ added: Bool = false) -> String {
+        day.map { " <!-- scheduled:\($0)\(added ? " added" : "") -->" } ?? ""
+    }
+
+    /// Sets (or with nil, clears) the date task `index` is scheduled for ("YYYY-MM-DD"), and whether it was
+    /// already added to Today; keeps its reminder, archive marker and link id.
+    public static func setTaskScheduled(_ body: String, index: Int, day: String?, added: Bool = false) throws -> String {
+        if let d = day, !ISODate.isValid(d) { throw OpError("scheduled date must be YYYY-MM-DD, not '\(d)'") }
+        var (lines, i) = try taskLine(body, index)
+        let (visible, id) = splitTaskText(String(lines[i].dropFirst(6)))
+        let (rest, date, from) = splitArchived(visible)
+        let (rest2, reminder) = splitReminder(rest)
+        lines[i] = String(lines[i].prefix(6)) + splitScheduled(rest2).0 + scheduledSuffix(day, added)
+            + reminderSuffix(reminder) + archivedSuffix(date, from) + taskSuffix(id)
         return lines.joined(separator: "\n") + "\n"
     }
 

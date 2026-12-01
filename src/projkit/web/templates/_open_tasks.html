@@ -57,6 +57,10 @@
           </div>
           {% endif %}
           {% if x.in_today %}<span class="task-from today-mark small">☀ In Today</span>{% endif %}
+          {% if x.t.scheduled %}<span class="task-from schedule-mark small">🗓 Scheduled {{ schedule_label(x.t.scheduled) }}
+            <button type="button" class="x" title="Remove the date (takes it off Today and Week)" aria-label="Remove the scheduled date of “{{ x.t.text }}”"
+                    hx-post="/tasks/schedule/clear" hx-vals='{"pick": {{ pick|tojson }}}'
+                    hx-target="#open-tasks" hx-swap="outerHTML">×</button></span>{% endif %}
           {% if x.t.reminder %}<span class="task-from reminder-mark small">⏰ Reminder {{ reminder_label(x.t.reminder) }}</span>{% endif %}
           {% if x.t.notes %}
           <ul class="plain task-notes">
@@ -125,6 +129,15 @@
               <button class="btn small primary">Add link</button>
             </div>
           </form>
+          {% elif open_form == 'schedule' %}
+          <form class="task-edit editing task-schedule" hx-post="/tasks/schedule" hx-target="#open-tasks" hx-swap="outerHTML">
+            <input type="hidden" name="pick" value="{{ pick }}">
+            <input name="day" type="date" min="{{ today }}" value="{{ x.t.scheduled if x.t.scheduled and x.t.scheduled >= today else today }}"
+                   required autofocus aria-label="Do “{{ x.t.text }}” on" onkeydown="{{ esc }}">
+            <button class="btn small primary">Schedule</button>
+            <button type="button" class="btn small" hx-get="/tasks/list" hx-target="#open-tasks" hx-swap="outerHTML">Cancel</button>
+            <span class="muted small">On that day it goes into Today and Week.</span>
+          </form>
           {% elif open_form == 'remind' %}
           <form class="stack task-remind editing" hx-post="/tasks/remind" hx-target="#open-tasks" hx-swap="outerHTML">
             <input type="hidden" name="pick" value="{{ pick }}">
@@ -147,6 +160,9 @@
                 hx-get="/tasks/list?form=photo&pick={{ q }}" hx-target="#open-tasks" hx-swap="outerHTML">📷</button>
         <button type="button" class="x edit" title="Add a link" aria-label="Add a link to “{{ x.t.text }}”"
                 hx-get="/tasks/list?form=link&pick={{ q }}" hx-target="#open-tasks" hx-swap="outerHTML">🔗</button>
+        <button type="button" class="x edit" title="Schedule for a date (it goes into Today and Week on that day)"
+                aria-label="Schedule “{{ x.t.text }}” for a date"
+                hx-get="/tasks/list?form=schedule&pick={{ q }}" hx-target="#open-tasks" hx-swap="outerHTML">🗓</button>
         <button type="button" class="x edit" title="Create an Apple Reminder" aria-label="Create an Apple Reminder for “{{ x.t.text }}”"
                 hx-get="/tasks/list?form=remind&pick={{ q }}" hx-target="#open-tasks" hx-swap="outerHTML">⏰</button>
         <button type="button" class="x edit" title="Edit task" aria-label="Edit “{{ x.t.text }}”"

@@ -61,6 +61,19 @@ def split_reminder(text: str) -> tuple[str, str | None]:
     return (text[:m.start()].strip(), m.group(1)) if m else (text.strip(), None)
 
 
+# The date a task is scheduled for, innermost (after the text, before any reminder):
+# "- [ ] Mow the lawn <!-- scheduled:2026-12-05 --> <!-- task:k3x9q2ab -->". Once the date has come and
+# the task was copied into Today and Week, it reads "<!-- scheduled:2026-12-05 added -->".
+SCHEDULED_RE = re.compile(r"\s*<!--\s*scheduled:(\d{4}-\d{2}-\d{2})(\s+added)?\s*-->\s*$")
+
+
+def split_scheduled(text: str) -> tuple[str, str | None, bool]:
+    """(text, scheduled date "YYYY-MM-DD" or None, whether it was added to Today) of a task's text
+    (link id, archive marker and reminder already removed)."""
+    m = SCHEDULED_RE.search(text)
+    return (text[:m.start()].strip(), m.group(1), m.group(2) is not None) if m else (text.strip(), None, False)
+
+
 def section_bounds(lines: list[str], heading: str) -> tuple[int, int] | None:
     """(index of the `## heading` line, index of the next `## ` line or len(lines))."""
     for i, ln in enumerate(lines):
@@ -340,8 +353,10 @@ class Project:
             text, tid = split_task_text(m.group(2))
             text, archived, source = split_archived(text)
             text, reminder = split_reminder(text)
+            text, scheduled, added = split_scheduled(text)
             out.append({"text": text, "done": m.group(1) != " ", "files": files, "notes": notes, "photos": photos, "id": tid,
-                        "archived": archived, "from": source, "reminder": reminder})
+                        "archived": archived, "from": source, "reminder": reminder,
+                        "scheduled": scheduled, "scheduled_added": added})
         return out
 
     @property

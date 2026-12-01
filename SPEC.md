@@ -152,6 +152,18 @@ Rules:
   `- [ ] Call the plumber <!-- reminder:2026-11-10T09:00 --> <!-- task:k3x9q2ab -->`. The visible text is the
   line without it; editing, archiving, restoring and moving keep it; scheduling again replaces it. It is not
   copied to Today. Clearing it only removes the marker (the reminder stays in Reminders).
+- **Scheduled tasks:** a project's open task can be scheduled for a date (today or later), recorded on the task
+  line as `<!-- scheduled:YYYY-MM-DD -->` after the text and before any reminder, archive marker and link id:
+  `- [ ] Mow the lawn <!-- scheduled:2026-12-05 --> <!-- reminder:2026-12-05T09:00 --> <!-- task:k3x9q2ab -->`.
+  The visible text is the line without it; editing, archiving, restoring and moving keep it. Today, Week and
+  Archive tasks can't be scheduled, nor can done ones.
+  - When the date has come (that day or later) and the task is still open and its project isn't closed, writers
+    copy it into Today (and so onto the Week list, as for any copy into Today, also when it was in Today
+    already), and mark it `<!-- scheduled:YYYY-MM-DD added -->` so it is added once: removing it from Today
+    doesn't bring it back. Writers do this whenever Today or Week is shown (the web UI on every page, the apps
+    also once a day on reload), so dates are caught however the file was edited.
+  - Scheduling (with a new date) or removing the date takes the task's copies off Today and Week; a task
+    scheduled for today is then added straight back. Setting the date the task already has changes nothing.
 - **Moving a task to another project:** the task line with all its detail lines (notes, attachments, photos)
   goes unchanged to the end of the other project's tasks (closed projects included), written there before
   it is removed from the first project. Its photo files move to the other project's `Photos/` (same paths);

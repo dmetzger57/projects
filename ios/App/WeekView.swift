@@ -14,6 +14,7 @@ struct WeekView: View {
         .task {
             await model.perform { ws in
                 try Ops.ensureWeek(ws)
+                try Ops.deliverScheduled(ws)        // tasks whose scheduled date has come land here
                 try Ops.pruneWeek(ws)
             }
         }

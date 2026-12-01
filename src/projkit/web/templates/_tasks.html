@@ -59,6 +59,11 @@
           <button class="x" title="Forget this reminder (doesn’t delete it from Reminders)" aria-label="Forget the reminder for “{{ t.text }}”"
                   hx-post="{{ url }}/tasks/{{ n }}/reminder/clear" hx-target="#tasks" hx-swap="outerHTML">×</button></span>
         {% endif %}
+        {% if t.scheduled and not is_list %}
+        <span class="task-from schedule-mark small" title="{{ 'Added to Today and Week on its date' if t.scheduled_added else 'Goes into Today and Week on this date' }}">🗓 Scheduled {{ schedule_label(t.scheduled) }}
+          <button class="x" title="Remove the date (takes it off Today and Week)" aria-label="Remove the scheduled date of “{{ t.text }}”"
+                  hx-post="{{ url }}/tasks/{{ n }}/schedule/clear" hx-target="#tasks" hx-swap="outerHTML">×</button></span>
+        {% endif %}
         {% if t.notes %}
         <ul class="plain task-notes">
           {% for note in t.notes %}
@@ -157,6 +162,19 @@
           </div>
         </form>
         {% endif %}
+        {% if task_schedule == n %}
+        <form class="task-edit editing task-schedule" hx-post="{{ url }}/tasks/{{ n }}/schedule" hx-target="#tasks" hx-swap="outerHTML">
+          <input name="day" type="date" min="{{ today }}" value="{{ t.scheduled if t.scheduled and t.scheduled >= today else today }}"
+                 required autofocus aria-label="Do “{{ t.text }}” on"
+                 onkeydown="if(event.key==='Escape'){htmx.ajax('GET','{{ url }}/tasks',{target:'#tasks',swap:'outerHTML'})}">
+          <button class="btn small primary">Schedule</button>
+          {% if t.scheduled %}
+          <button type="button" class="btn small" hx-post="{{ url }}/tasks/{{ n }}/schedule/clear" hx-target="#tasks" hx-swap="outerHTML">Remove date</button>
+          {% endif %}
+          <button type="button" class="btn small" hx-get="{{ url }}/tasks" hx-target="#tasks" hx-swap="outerHTML">Cancel</button>
+          <span class="muted small">On that day it goes into Today and Week.</span>
+        </form>
+        {% endif %}
         {% if task_move == n %}
         <form class="task-edit editing task-move" hx-post="{{ url }}/tasks/{{ n }}/move-to" hx-target="#tasks" hx-swap="outerHTML">
           {% if move_targets %}
@@ -204,6 +222,11 @@
       {% if not is_week and not t.done and t.id not in in_week %}
       <button class="x edit" title="Copy to Week" aria-label="Copy “{{ t.text }}” to Week"
               hx-post="{{ url }}/tasks/{{ n }}/week" hx-target="#tasks" hx-swap="outerHTML">📅</button>
+      {% endif %}
+      {% if not is_list and not t.done %}
+      <button class="x edit" title="Schedule for a date (it goes into Today and Week on that day)"
+              aria-label="Schedule “{{ t.text }}” for a date"
+              hx-get="{{ url }}/tasks?schedule={{ n }}" hx-target="#tasks" hx-swap="outerHTML">🗓</button>
       {% endif %}
       {% if not is_list %}
       <button class="x edit" title="Move to another project" aria-label="Move “{{ t.text }}” to another project"

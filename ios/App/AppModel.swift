@@ -185,13 +185,21 @@ final class AppModel {
 
     // MARK: loading
 
+    /// The day scheduled tasks were last delivered into Today and Week (`Ops.deliverScheduled`): once a day
+    /// on reload (launch, back to the app, after a sync), and each time Today or Week is shown.
+    private var deliveredOn: String?
+
     func reload() async {
         guard let ws = workspace else { return }
         isLoading = true
         defer { isLoading = false }
+        let day = ISODate.string()
+        let deliver = deliveredOn != day && !needsSetup
         let result = await Task.detached(priority: .userInitiated) { () -> ([Project], [String], [String], Bool, Project?, Project?, Project?, Overview) in
-            (ws.projects(), Ops.ideas(ws), ws.areas(), ws.needsSetup, ws.today(), ws.week(), ws.archive(), ws.overview())
+            if deliver { _ = try? Ops.deliverScheduled(ws, today: day) }
+            return (ws.projects(), Ops.ideas(ws), ws.areas(), ws.needsSetup, ws.today(), ws.week(), ws.archive(), ws.overview())
         }.value
+        if deliver { deliveredOn = day }
         (projects, ideas, areas, needsSetup, today, week, archive, overview) = result
         lastLoaded = Date()
     }

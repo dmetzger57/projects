@@ -293,3 +293,71 @@ struct NewProjectSheet: View {
         .onAppear { if area.isEmpty { area = model.areas.first ?? "" } }
     }
 }
+
+/// "Scheduled Fri, Dec 5" under a task: the date it goes (or went) into Today and Week.
+struct ScheduledLabel: View {
+    let day: String
+    let added: Bool
+
+    var body: some View {
+        Label("Scheduled \(Ops.scheduleLabel(day))", systemImage: "calendar.badge.clock")
+            .font(.caption.weight(.semibold)).foregroundStyle(.blue)
+            .accessibilityLabel(added ? "Scheduled for \(Ops.scheduleLabel(day)), added to Today and Week"
+                                      : "Scheduled for \(Ops.scheduleLabel(day)). It goes into Today and Week that day.")
+    }
+}
+
+/// Schedules a project's task for a date (today or later): on that day it goes into Today and Week.
+/// Also changes or removes the date; removing it takes the task off Today and Week.
+struct ScheduleSheet: View {
+    let task: ProjectTask
+    let project: Project
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Calendar.current.startOfDay(for: Date())
+
+    private var today: Date { Calendar.current.startOfDay(for: Date()) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Do it on", selection: $date, in: today..., displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                } header: {
+                    Text(task.text)
+                } footer: {
+                    Text("On that day it goes into Today and Week. Today’s date adds it right away.")
+                }
+                if task.scheduled != nil {
+                    Section {
+                        Button("Remove Date", role: .destructive) { save(nil) }
+                    } footer: {
+                        Text("Takes it off Today and Week if it’s there.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(task.scheduled == nil ? "Schedule Task" : "Change Date")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Schedule") { save(ISODate.string(date)) }
+                }
+            }
+        }
+        .sheetSize(width: 420, height: 560)
+        .onAppear {
+            if let d = task.scheduled.flatMap(ISODate.date), d >= today { date = d }
+        }
+    }
+
+    private func save(_ day: String?) {
+        let p = project, index = task.index
+        Task {
+            await model.perform { try Ops.setTaskSchedule($0, p, index: index, day: day) }
+            dismiss()
+        }
+    }
+}

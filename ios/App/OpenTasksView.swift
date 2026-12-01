@@ -34,7 +34,7 @@ struct OpenTasksView: View {
 
     /// A sheet for one task: edit its text, add a note, add a link, or schedule a reminder.
     struct TaskSheet: Identifiable {
-        enum Kind: String { case edit, note, link, remind }
+        enum Kind: String { case edit, note, link, remind, schedule }
         let kind: Kind
         let project: Project
         let task: ProjectTask
@@ -135,6 +135,8 @@ struct OpenTasksView: View {
             }
         case .remind:
             ReminderSheet(task: s.task, project: p)
+        case .schedule:
+            ScheduleSheet(task: s.task, project: p)
         }
     }
 
@@ -156,6 +158,15 @@ struct OpenTasksView: View {
         Button { addPhoto(g, t, .library) } label: { Label("Choose Photo…", systemImage: "photo.on.rectangle") }
         Button { sheet = TaskSheet(kind: .link, project: g.project, task: t) } label: {
             Label("Add Link…", systemImage: "link.badge.plus")
+        }
+        Button { sheet = TaskSheet(kind: .schedule, project: g.project, task: t) } label: {
+            Label(t.scheduled == nil ? "Schedule…" : "Change Date…", systemImage: "calendar.badge.clock")
+        }
+        if t.scheduled != nil {
+            let p = g.project
+            Button {
+                Task { await model.perform { try Ops.setTaskSchedule($0, p, index: t.index, day: nil) } }
+            } label: { Label("Remove Date", systemImage: "calendar.badge.minus") }
         }
         Button { sheet = TaskSheet(kind: .remind, project: g.project, task: t) } label: {
             Label("Add Reminder…", systemImage: "bell.badge")
@@ -251,6 +262,9 @@ struct OpenTasksView: View {
                     if today {
                         Text("In Today").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                     }
+                    if let day = t.scheduled {
+                        ScheduledLabel(day: day, added: t.scheduledAdded)
+                    }
                     if let when = t.reminder {
                         Label("Reminder \(Reminders.label(when))", systemImage: "bell.fill")
                             .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
@@ -283,7 +297,7 @@ struct OpenTasksView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Edit; add a note, photo, link or reminder; remove links and photos")
+        .help("Edit; schedule; add a note, photo, link or reminder; remove links and photos")
         .accessibilityLabel("Actions for “\(t.text)”")
         Button { path.append(pick) } label: {
             Image(systemName: "arrow.up.forward.square").foregroundStyle(.secondary)

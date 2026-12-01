@@ -68,6 +68,9 @@ proj task move-to photo <task> roof     # move a task (notes, attachments, photo
 proj task remind photo <task> "2026-11-10 09:00"   # Apple Reminder in Reminders › Projects Tasks; --text "…" to change
                                         # its text (default: the task's), --clear to forget it (web: ⏰; iPhone: swipe right › Remind,
                                         # or long-press › Add Reminder…). The task shows ⏰ with the time. macOS only for CLI/web.
+proj task schedule photo <task> 2026-12-05   # do it that day: it goes into Today and Week on that date (today: right
+                                        # away). DATE: YYYY-MM-DD, today, tomorrow or +N days. --clear removes the date and
+                                        # takes it off Today and Week (web: 🗓; app: swipe right › Schedule, or long-press › Schedule…)
 proj tasks                              # All Open Tasks: every open task of every project that isn't closed, by project
 proj tasks -s quote --area House        # …filtered; numbers stay the same as the full list
 proj tasks done 2 5                     # tick those done (and their Today copies). Web/app: a task's checkbox
@@ -81,6 +84,7 @@ proj tasks link 5 https://example.com --name "Supplier"   # add a link (web: �
 proj tasks link-rm 5 Supplier           # remove a link: # from `proj tasks show`, or part of its name (web: × by it; app: ⋯ › Remove Link)
 proj tasks photo-rm 5 1                 # delete a photo and its file (web: × under it; app: ⋯ › Delete Photo)
 proj tasks remind 5 "2026-11-20 10:00"  # Apple Reminder (web: ⏰; app: ⋯ › Add Reminder…)
+proj tasks schedule 5 +3                # schedule for a date, or --clear (web: 🗓; app: ⋯ › Schedule… / Remove Date)
 proj task ls photo --archived           # …and list the project's archived tasks below its own
 proj archive                            # all archived tasks with their project and date (web/iPhone: Archive)
 proj archive -p photo --since 30d --sort name   # filter by project / date (YYYY-MM-DD or Nd); sort newest|oldest|name|project
