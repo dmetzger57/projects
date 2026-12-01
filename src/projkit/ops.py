@@ -1620,6 +1620,16 @@ def open_tasks(ws: Workspace, ov: Overview | None = None) -> list[dict]:
     return out
 
 
+def area_open_counts(ws: Workspace, ov: Overview | None = None) -> dict[str, int]:
+    """Open tasks per area (the area headers' "Personal (7)"): the tasks All Open Tasks lists, so closed
+    projects don't count. Every area is a key, 0 when it has none. Mirrors ProjKit `Ops.areaOpenCounts`."""
+    ov = ov or overview(ws)
+    out = {a: 0 for a in overview_areas(ws, ov)}
+    for g in open_tasks(ws, ov):
+        out[g["area"]] = out.get(g["area"], 0) + len(g["tasks"])
+    return out
+
+
 def copy_many_to_today(ws: Workspace, picks: list[tuple[Project, int]]) -> int:
     """Copies several tasks ((project, 0-based index) pairs) into Today, linked; returns how many were
     new there (ones already in Today are skipped). Mirrors ProjKit `Ops.copyManyToToday`."""

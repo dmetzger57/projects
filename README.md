@@ -38,7 +38,7 @@ Environment: `PROJ_ROOT` (default `~/Documents/Projects`), `PROJ_RECEIPTS` (defa
 Projects are referenced by (partial/fuzzy) name; goals and ideas by number or text.
 
 ```sh
-proj ls [-a AREA] [-s STATUS] [--closed]
+proj ls [-a AREA] [-s STATUS] [--closed]   # each area with its open tasks: "Personal (7)" (web/app: area headers)
 proj show photo
 proj new "Roof Repair" -a House
 proj note photo "Bought a scanner"
@@ -96,7 +96,7 @@ proj receipt import roof ~/Desktop/IMG_0042.jpg -$ 19.99 -v "Home Depot"    # a 
 proj receipt import roof --from-photos -v Lowes                             # …the photo selected in the Photos app
 proj status photo blocked                # idea | backlog | active | blocked | on-hold | completed-on-hold
                                          # (set automatically when the last open task is ticked)
-proj order                               # areas in order, each with its projects (1 = top)
+proj order                               # areas in order (with open tasks), each with its projects (1 = top)
 proj order area House 1                  # move an area (web: drag the area's ⋮⋮ or ↑/↓; iPhone: area ⋯ › Move / Reorder Areas)
 proj order mv photo 1                    # move a project within its area (web: drag the tile's ⋮⋮; iPhone: drag or long-press)
 proj order reset [AREA] [--areas]        # projects back to status, then name; --areas: areas A–Z
@@ -128,7 +128,8 @@ make version V=1.2.0      # on an up-to-date, clean main: bump, commit "Version 
 
 ## Web UI
 
-`proj serve` opens http://127.0.0.1:8765/ — overview by area (filters, search, goal progress, spend; click an
+`proj serve` opens http://127.0.0.1:8765/ — overview by area (each area's name shows its open tasks, e.g. "Personal (7)";
+filters, search, goal progress, spend; click an
 area's name to collapse it to just the name, drag ⋮⋮ to reorder areas or the projects in an area),
 project pages (edit Description/Project Files, goals, notes, links, receipts by path or from Photos, status/close/rename,
 reveal in Finder), idea backlog with "Make project", and a Health page with one-click lint fixes.

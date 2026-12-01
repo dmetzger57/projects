@@ -25,7 +25,7 @@ shows 🔔 with the time (long-press › Forget Reminder clears that; the remind
 to the Archive tab, which shows each task's project and date and filters by project and date archived and
 sorts newest/oldest, A–Z or by project; a project's own archived tasks show under its Tasks (Show/Hide);
 swipe right to restore one ·
-**Projects:** projects by area, filters, search, goal progress and spending; tap an area's name to collapse it
+**Projects:** projects by area (each area's name shows its open tasks, e.g. "Personal (7)"; closed projects don't count), filters, search, goal progress and spending; tap an area's name to collapse it
 to just the name, or use the Collapse All / Expand All toolbar button (also in each area's ⋯ menu); reorder areas from the area's ⋯ menu or + › Reorder Areas, and projects within an area by
 dragging or long-press › Move (the same layout as the web overview) ·
 **Project:** status, goals (tap to tick off, swipe to delete), a **Tasks** checklist (tap the box

@@ -41,7 +41,8 @@
                   title="{{ 'Show projects' if is_collapsed else 'Collapse to name' }}"
                   hx-post="/area/collapse" hx-vals='{{ {"area": area, "collapsed": 0 if is_collapsed else 1}|tojson }}'>
             <span class="chev" aria-hidden="true">{{ '▸' if is_collapsed else '▾' }}</span>
-            <h2>{{ area }} <span class="muted">{{ cards|length }}</span></h2>
+            {% set n_open = open_counts.get(area, 0) %}
+            <h2>{{ area }} <span class="muted" title="{{ n_open }} open task{{ '' if n_open == 1 else 's' }}">({{ n_open }})</span></h2>
           </button>
           <div class="area-actions">
             {% if area in manual and not is_collapsed %}

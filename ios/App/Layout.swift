@@ -47,8 +47,9 @@ struct ProjectGridView: View {
             VStack(alignment: .leading, spacing: 22) {
                 SummaryRow(projects: summary)
                     .padding(.horizontal, 4)
+                let counts = model.areaOpenCounts
                 ForEach(groups, id: \.area) { group in
-                    areaSection(group.area, group.items)
+                    areaSection(group.area, group.items, open: counts[group.area, default: 0])
                 }
             }
             .padding(24)
@@ -62,7 +63,7 @@ struct ProjectGridView: View {
     }
 
     @ViewBuilder
-    private func areaSection(_ area: String, _ items: [Project]) -> some View {
+    private func areaSection(_ area: String, _ items: [Project], open: Int) -> some View {
         let collapsed = model.overview.isCollapsed(area)
         VStack(alignment: .leading, spacing: 10) {
             Button { setCollapsed(area, !collapsed) } label: {
@@ -72,12 +73,12 @@ struct ProjectGridView: View {
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(collapsed ? 0 : 90))
                     Text(area).font(.title3.weight(.semibold))
-                    Text("\(items.count)").font(.title3).foregroundStyle(.tertiary)
+                    Text("(\(open))").font(.title3).foregroundStyle(.tertiary)   // open tasks: "Personal (7)"
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(collapsed ? "Expand \(area)" : "Collapse \(area)")
+            .accessibilityLabel((collapsed ? "Expand \(area)" : "Collapse \(area)") + ", \(open) open task\(open == 1 ? "" : "s")")
             .contextMenu {
                 Button { setCollapsed(area, !collapsed) } label: {
                     Label(collapsed ? "Expand" : "Collapse to Name",

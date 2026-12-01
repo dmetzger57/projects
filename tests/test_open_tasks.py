@@ -44,6 +44,7 @@ def shape(ws):
 def test_open_tasks_and_copy(ws):
     assert shape(ws) == [("House", "Roof", [(0, "Get quotes"), (1, "Buy shingles")]),
                          ("Garden", "Shed", [(0, "Fix shed door")])]
+    assert ops.area_open_counts(ws) == {"House": 2, "Garden": 1}     # Old Porch is closed, Fence done
     g = ops.open_tasks(ws)
     picks = [(g[0]["project"], 1), (g[1]["project"], 0)]
     assert ops.copy_many_to_today(ws, picks) == 2
@@ -54,6 +55,7 @@ def test_open_tasks_and_copy(ws):
     today = ws.today()
     ops.set_task(today, "Fix shed", True, ws)               # ticked in Today: no longer open in Shed
     assert shape(ws) == [("House", "Roof", [(0, "Get quotes"), (1, "Buy shingles")])]
+    assert ops.area_open_counts(ws) == {"House": 2, "Garden": 0}
 
 
 def test_cli(ws):
@@ -211,3 +213,13 @@ def test_cli_done(ws):
     assert r.exit_code == 0 and "✔ Get quotes" in r.output and "Shed is now Completed" in r.output, r.output
     assert all(t["done"] for t in Project.load(ws.find("Roof")[0].dir).tasks)
     assert run("done", "1").exit_code == 1                               # nothing open any more
+
+
+def test_area_counts_shown(ws):
+    """Area headers end with their open tasks: "House (2)" (web overview, `proj ls`, `proj order`)."""
+    html = TestClient(create_app(ws), base_url="http://127.0.0.1").get("/").text
+    assert 'House <span class="muted" title="2 open tasks">(2)</span>' in html
+    assert 'Garden <span class="muted" title="1 open task">(1)</span>' in html
+    for cmd in (["ls"], ["order"]):
+        r = CliRunner().invoke(cli, cmd + ["--root", str(ws.root), "--receipts", str(ws.receipts_root)])
+        assert r.exit_code == 0 and "House (2)" in r.output and "Garden (1)" in r.output, r.output

@@ -543,6 +543,7 @@ test("all open tasks: by project in overview order, copy a selection to Today (s
         Ops.openTasks(ws).map { g in "\(g.area)/\(g.project.title): " + g.tasks.map { "\($0.index) \($0.text)" }.joined(separator: ", ") }
     }
     eq(shape(), ["House/Roof: 0 Get quotes, 1 Buy shingles", "Garden/Shed: 0 Fix shed door"])
+    eq(Ops.areaOpenCounts(Ops.openTasks(ws)), ["House": 2, "Garden": 1])       // Old Porch is closed, Fence done
     var g = Ops.openTasks(ws)
     eq(try Ops.copyManyToToday(ws, [(g[0].project, 1), (g[1].project, 0)]), 2)
     eq(ws.today()!.tasks.map(\.text), ["Buy shingles", "Fix shed door"])
@@ -551,6 +552,7 @@ test("all open tasks: by project in overview order, copy a selection to Today (s
     eq(ws.today()!.tasks.map(\.text), ["Buy shingles", "Fix shed door", "Get quotes"])
     try Ops.setTask(ws, ws.today()!, index: 1, done: true)          // ticked in Today: no longer open in Shed
     eq(shape(), ["House/Roof: 0 Get quotes, 1 Buy shingles"])
+    eq(Ops.areaOpenCounts(Ops.openTasks(ws))["Garden", default: 0], 0)
 }
 
 test("reminder marker: identical output to projkit (same literals as tests/test_reminders.py)") {

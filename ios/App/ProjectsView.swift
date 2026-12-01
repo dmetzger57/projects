@@ -132,6 +132,7 @@ struct ProjectsView: View {
             .listRowInsets(EdgeInsets())
             if sizeClass != .regular { SummaryRow(projects: filtered) }   // iPad: shown on the overview
         }
+        let counts = model.areaOpenCounts
         ForEach(grouped, id: \.area) { group in
             Section {
                 if !model.overview.isCollapsed(group.area) {
@@ -150,7 +151,7 @@ struct ProjectsView: View {
                     }
                 }
             } header: {
-                areaHeader(group.area, items: group.items, all: grouped.map(\.area))
+                areaHeader(group.area, open: counts[group.area, default: 0], all: grouped.map(\.area))
             }
         }
     }
@@ -224,7 +225,7 @@ struct ProjectsView: View {
             }
     }
 
-    private func areaHeader(_ area: String, items: [Project], all: [String]) -> some View {
+    private func areaHeader(_ area: String, open: Int, all: [String]) -> some View {
         let collapsed = model.overview.isCollapsed(area)
         let manual = model.overview.hasOrder(area)
         let i = all.firstIndex(of: area) ?? 0
@@ -235,12 +236,12 @@ struct ProjectsView: View {
                         .font(.caption.weight(.bold))
                         .rotationEffect(.degrees(collapsed ? 0 : 90))
                     Text(area)
-                    if collapsed { Text("\(items.count)").foregroundStyle(.tertiary) }
+                    Text("(\(open))").foregroundStyle(.tertiary)   // open tasks: "Personal (7)"
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(collapsed ? "Expand \(area)" : "Collapse \(area)")
+            .accessibilityLabel((collapsed ? "Expand \(area)" : "Collapse \(area)") + ", \(open) open task\(open == 1 ? "" : "s")")
             Spacer()
             Menu {
                 Button { setCollapsed([area], !collapsed) } label: {

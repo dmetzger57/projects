@@ -78,7 +78,9 @@ def ls(area: Optional[str] = typer.Option(None, "--area", "-a"),
     groups: dict[str, list[Project]] = {a: [] for a in ws.areas()}
     for p in projs:
         groups.setdefault(ops.project_area(ws, p), []).append(p)
+    counts = ops.area_open_counts(ws, ov)
     for a in ops.sort_areas(ov, list(groups)):
+        first = True
         for p in ops.sort_projects(ov, a, groups[a]):
             if area and area.lower() not in a.lower():
                 continue
@@ -87,8 +89,10 @@ def ls(area: Optional[str] = typer.Option(None, "--area", "-a"),
                 continue
             done, total = p.goal_progress
             tdone, ttotal = p.task_progress
-            t.add_row(a, p.title, status_label(st), f"{done}/{total}" if total else "", f"{tdone}/{ttotal}" if ttotal else "",
+            # the area once, at the top of its projects, with its open tasks: "Personal (7)"
+            t.add_row(f"{a} ({counts.get(a, 0)})" if first else "", p.title, status_label(st), f"{done}/{total}" if total else "", f"{tdone}/{ttotal}" if ttotal else "",
                       f"${p.total_cost:,.2f}" if p.receipts else "")
+            first = False
     console.print(t)
 
 
@@ -853,13 +857,14 @@ def _area(ws: Workspace, area: str) -> str:
 def _print_order(ws: Workspace, areas: list[str] | None = None) -> None:
     ov = ops.overview(ws)
     all_areas = ops.overview_areas(ws, ov)
+    counts = ops.area_open_counts(ws, ov)
     for n, a in enumerate(all_areas, 1):
         if areas is not None and a not in areas:
             continue
         ps = ops.area_projects(ws, a, ov)
         how = "manual order" if ov.has_order(a) else "status, then name"
         flag = "  [dim]▸ collapsed[/]" if ov.is_collapsed(a) else ""
-        console.print(f"[bold]{n}. {a}[/] [dim]({how})[/]{flag}", highlight=False)
+        console.print(f"[bold]{n}. {a} ({counts.get(a, 0)})[/] [dim]({how})[/]{flag}", highlight=False)
         for i, p in enumerate(ps, 1):
             closed = " [dim]closed[/]" if p.status == "closed" else ""
             console.print(f"   {i:3}. {p.title}{closed}", highlight=False)

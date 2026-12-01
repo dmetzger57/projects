@@ -137,7 +137,7 @@ def create_app(ws: Workspace) -> FastAPI:
                       cost=sum(c["p"].total_cost for c in cards))
         return page(request, "dashboard.html", nav="projects", areas=areas, status=status, q=q,
                     manual={a for a in areas if ov.has_order(a)}, collapsed={a for a in areas if ov.is_collapsed(a)},
-                    areas_manual=bool(ov.areas),
+                    areas_manual=bool(ov.areas), open_counts=ops.area_open_counts(ws, ov),
                     recent=[(n, p, purl(p)) for n, p in recent], ideas=ops.ideas(ws), totals=totals)
 
     # ---- overview layout: collapsed tiles, manual order ----------------------

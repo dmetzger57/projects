@@ -296,4 +296,9 @@ final class AppModel {
 
     func displayArea(_ p: Project) -> String { workspace?.displayArea(p) ?? (p.area ?? "—") }
     func isClosed(_ p: Project) -> Bool { workspace?.isInClosed(p) ?? false }
+    /// Open tasks per area, for the area headers' "Personal (7)" (closed projects don't count).
+    var areaOpenCounts: [String: Int] {
+        Ops.areaOpenCounts(Ops.openTasks(projects: projects, areas: areas, overview: overview,
+                                         area: displayArea, isClosed: isClosed))
+    }
 }

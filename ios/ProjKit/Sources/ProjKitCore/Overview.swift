@@ -263,6 +263,12 @@ extension Ops {
                   area: ws.displayArea, isClosed: ws.isInClosed)
     }
 
+    /// Open tasks per area (the area headers' "Personal (7)"), from `openTasks`: closed projects don't
+    /// count; an area with none is missing (read it with `default: 0`). Mirrors projkit `ops.area_open_counts`.
+    public static func areaOpenCounts(_ groups: [OpenTaskGroup]) -> [String: Int] {
+        groups.reduce(into: [:]) { $0[$1.area, default: 0] += $1.tasks.count }
+    }
+
     /// Copies several tasks ((project, 0-based index) pairs) into Today, linked; returns how many were
     /// new there (ones already in Today are skipped). Mirrors projkit `ops.copy_many_to_today`.
     @discardableResult
