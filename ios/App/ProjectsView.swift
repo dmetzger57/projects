@@ -366,12 +366,10 @@ struct SummaryRow: View {
     var body: some View {
         let open = projects.reduce(0) { $0 + $1.goalProgress.total - $1.goalProgress.done }
         let openTasks = projects.reduce(0) { $0 + $1.taskProgress.total - $1.taskProgress.done }
-        let cost = projects.reduce(0) { $0 + $1.totalCost }
         HStack(spacing: 18) {
             stat("\(projects.count)", "projects")
             stat("\(open)", "open goals")
             stat("\(openTasks)", "open tasks")
-            stat(money(cost), "spent")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

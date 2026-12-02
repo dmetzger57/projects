@@ -134,8 +134,7 @@ def create_app(ws: Workspace) -> FastAPI:
         recent = sorted(((n, p) for p in ws.projects(include_closed=False) for n in p.notes if n.text),
                         key=lambda t: t[0].date, reverse=True)[:6]
         totals = dict(projects=len(cards), goals_open=sum(c["total"] - c["done"] for c in cards),
-                      tasks_open=sum(c["ttotal"] - c["tdone"] for c in cards),
-                      cost=sum(c["p"].total_cost for c in cards))
+                      tasks_open=sum(c["ttotal"] - c["tdone"] for c in cards))
         return page(request, "dashboard.html", nav="projects", areas=areas, status=status, q=q,
                     manual={a for a in areas if ov.has_order(a)}, collapsed={a for a in areas if ov.is_collapsed(a)},
                     areas_manual=bool(ov.areas), open_counts=ops.area_open_counts(ws, ov),
