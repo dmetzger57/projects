@@ -108,8 +108,8 @@ final class IPhoneDemo: XCTestCase {
         scene("Projects", "Collapse every area to just its name, or tap one area to fold it.")
         tap(app.buttons["Collapse All"], wait: 2.0)
         tap(app.buttons["Expand All"], wait: 2.0)
-        tap(app.buttons["Collapse Home"], wait: 2.0)
-        tap(app.buttons["Expand Home"], wait: 1.5)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Collapse Home,")).firstMatch, wait: 2.0)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Expand Home,")).firstMatch, wait: 1.5)
         scene("Projects", "Filter open, closed or all projects.")
         tap(app.buttons["All"], wait: 1.5)
         tap(app.buttons["Closed"], wait: 2.0)
@@ -117,7 +117,7 @@ final class IPhoneDemo: XCTestCase {
 
         // 4. A project
         scene("A project", "Status, description, goals, tasks, photos, notes, files, links and receipts.")
-        tap(text("Kitchen Remodel"), wait: 2.5)
+        tap(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Kitchen Remodel,")).firstMatch, wait: 2.5)
         scene("A project", "Change the status from a menu.")
         tap(app.buttons["Status, Active"], wait: 1.5)
         tap(app.buttons["Blocked"], wait: 1.8)
@@ -148,7 +148,8 @@ final class IPhoneDemo: XCTestCase {
         tap(app.navigationBars.buttons["Projects"], wait: 1.5)
 
         // 6. Ideas
-        tab("Ideas")
+        tab("More")
+        tap(text("Ideas"), wait: 1.5)
         scene("Ideas", "An idea backlog for someday-maybe projects.")
         pause(2.0)
         type(app.textFields.firstMatch, "Plant a pollinator garden")

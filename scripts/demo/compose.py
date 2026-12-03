@@ -37,8 +37,13 @@ subprocess.run(["swift", str(Path(__file__).resolve().parent / "render.swift"), 
 
 # ---- main segment
 LEN = f"{MAIN + 6:.2f}"
+# simctl records the iPad's portrait framebuffer even when the app runs in landscape (status bar on the
+# right edge): turn a portrait recording 90° counter-clockwise to fit the landscape frame
+rw, rh = map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+    "stream=width,height", "-of", "csv=p=0", str(D / "raw.mov")], capture_output=True, text=True).stdout.split(",")[:2])
+ROT = "transpose=2," if SW > SH and rh > rw else ""
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(D / "raw.mov"), "-vf",
-                f"fps={FPS},trim=start={T0:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=5,scale={SW}:{SH}:flags=lanczos",
+                f"{ROT}fps={FPS},trim=start={T0:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=5,scale={SW}:{SH}:flags=lanczos",
                 "-c:v", "libx264", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p", str(G / "screen.mp4")], check=True)
 inputs = ["-loop", "1", "-framerate", str(FPS), "-t", LEN, "-i", str(G / "frame.png"), "-i", str(G / "screen.mp4"),
           "-loop", "1", "-t", LEN, "-i", str(G / "mask.png"), "-loop", "1", "-t", LEN, "-i", str(G / "dot.png")]

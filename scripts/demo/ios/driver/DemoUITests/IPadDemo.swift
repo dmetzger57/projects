@@ -49,7 +49,7 @@ final class IPadDemo: XCTestCase {
     func starts(_ s: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch }
     /// The matching button in the detail pane (right of the sidebar) or in the sidebar.
     func button(_ label: String, inDetail: Bool) -> XCUIElement {
-        let all = app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+        let all = app.buttons.matching(NSPredicate(format: label.hasSuffix(",") ? "label BEGINSWITH %@" : "label == %@", label)).allElementsBoundByIndex
         return all.first { inDetail ? $0.frame.minX > 300 : $0.frame.minX < 300 } ?? all.first ?? app.buttons[label]
     }
 
@@ -107,10 +107,10 @@ final class IPadDemo: XCTestCase {
         scene("Projects", "Collapse every area to just its name, or fold one area at a time.")
         tap(button("Collapse All", inDetail: true), wait: 2.0)
         tap(button("Expand All", inDetail: true), wait: 2.0)
-        tap(button("Collapse Home", inDetail: true), wait: 2.0)
-        tap(button("Expand Home", inDetail: true), wait: 1.5)
+        tap(button("Collapse Home,", inDetail: true), wait: 2.0)
+        tap(button("Expand Home,", inDetail: true), wait: 1.5)
         scene("Projects", "Touch and hold a tile to change the order of projects in its area.")
-        hold(starts("Garage Organization, Backlog, Tasks"), wait: 2.2)
+        hold(starts("Garage Organization, 2 open tasks, Backlog, Tasks"), wait: 2.2)
         tap(app.buttons["Move to Top"].firstMatch, wait: 2.0)
         scene("Projects", "Filter open, closed or all projects, or search names, goals and notes.")
         tap(app.buttons["All"].firstMatch, wait: 1.5)
@@ -128,7 +128,7 @@ final class IPadDemo: XCTestCase {
 
         // 4. A project
         scene("A project", "A project opens beside the list: status, goals, tasks, photos, notes, files, links, receipts.")
-        tap(starts("Kitchen Remodel, Active, Goals"), wait: 3.0)
+        tap(starts("Kitchen Remodel, 3 open tasks, Active, Goals"), wait: 3.0)
         scene("A project", "Change the status from a menu.")
         tap(app.buttons["Status, Active"], wait: 1.5)
         tap(app.buttons["Blocked"].firstMatch, wait: 1.8)
@@ -149,7 +149,7 @@ final class IPadDemo: XCTestCase {
         scene("A project", "Receipts add up to the project's spending.")
         scroll(-360, wait: 3.0)
         scene("A project", "Switch projects straight from the sidebar.")
-        tap(starts("Vegetable Beds, Active"), wait: 3.0)
+        tap(starts("Vegetable Beds, 3 open tasks, Active"), wait: 3.0)
         tap(app.buttons["Overview"].firstMatch, wait: 1.5)
 
         // 5. New project
