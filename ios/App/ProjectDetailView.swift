@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import ProjKitCore
 
 struct TextEdit: Identifiable {
-    enum Kind { case section(String), note, task(Int), taskNote(task: Int, index: Int?), photoNote(task: Int?, index: Int) }   // index nil = new task note
+    enum Kind { case section(String), note, task(Int), goal(Int), taskNote(task: Int, index: Int?), photoNote(task: Int?, index: Int) }   // index nil = new task note
     let kind: Kind
     let initial: String
     var id: String {
@@ -12,6 +12,7 @@ struct TextEdit: Identifiable {
         case let .section(s): "section-\(s)"
         case .note: "note"
         case let .task(t): "task-\(t)"
+        case let .goal(g): "goal-\(g)"
         case let .photoNote(t, i): "photo-\(t.map(String.init) ?? "project")-\(i)"
         case let .taskNote(t, i): "task-\(t)-note-\(i.map(String.init) ?? "new")"
         }
@@ -21,6 +22,7 @@ struct TextEdit: Identifiable {
         case let .section(s): s
         case .note: "New Note"
         case .task: "Edit Task"
+        case .goal: "Edit Goal"
         case .photoNote: "Photo Note"
         case let .taskNote(_, i): i == nil ? "Add Task Note" : "Edit Task Note"
         }
@@ -28,6 +30,7 @@ struct TextEdit: Identifiable {
     var hint: String {
         switch kind {
         case .task: "One line (line breaks become spaces). Markdown: **bold**, *italic*."
+        case .goal: "One line (line breaks become spaces)."
         case .photoNote: "Shown with the photo. One line; leave it empty for no note."
         case let .taskNote(_, i): "One line, shown under the task. Markdown: **bold**, *italic*."
                                   + (i == nil ? "" : " Clear it to delete the note.")
@@ -74,6 +77,8 @@ struct ProjectDetailView: View {
     @State private var editingTask: ProjectTask?
     @State private var photoRequest: PhotoRequest?
     @State private var editTaskText = ""
+    @State private var editingGoal: Goal?
+    @State private var editGoalText = ""
     @State private var showAddLink = false
     @State private var importing = false
     @State private var importingDocumentsFolder = false   // the single file importer is shared
@@ -326,6 +331,16 @@ struct ProjectDetailView: View {
                                                  set: { if !$0 { editingTask = nil } })) {
             editTaskAlertContent(p)
         }
+        .alert("Edit Goal", isPresented: Binding(get: { editingGoal != nil },
+                                                 set: { if !$0 { editingGoal = nil } })) {
+            TextField("Goal", text: $editGoalText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                guard let g = editingGoal else { return }
+                let text = editGoalText
+                Task { await model.perform { try Ops.editGoal($0, p, index: g.index, text: text) } }
+            }
+        }
         .confirmationDialog("Close “\(p.title)”?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Close Project") { Task { await model.perform { try Ops.close($0, p) } } }
         } message: {
@@ -340,6 +355,7 @@ struct ProjectDetailView: View {
         case let .section(name): await model.perform { try Ops.setSection($0, p, name, text) }
         case .note: await model.perform { try Ops.addNote($0, p, text) }
         case let .task(index): await model.perform { try Ops.editTask($0, p, index: index, text: text) }
+        case let .goal(index): await model.perform { try Ops.editGoal($0, p, index: index, text: text) }
         case let .photoNote(task, index): await model.perform { try Ops.editPhotoNote($0, p, index: index, note: text, task: task) }
         case let .taskNote(task, nil): await model.perform { try Ops.addTaskNote($0, p, task: task, text: text) }
         case let .taskNote(task, index?):
@@ -708,6 +724,7 @@ struct ProjectDetailView: View {
                     } label: {
                         Label(g.done ? "Mark Not Done" : "Mark Done", systemImage: g.done ? "circle" : "checkmark.circle")
                     }
+                    Button { startEditing(g) } label: { Label("Edit Goal", systemImage: "pencil") }
                     MoveMenu(index: g.index, count: total) { moveGoal(p, g.index, to: $0) }
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeGoal($0, p, index: g.index) } }
@@ -1027,6 +1044,15 @@ struct ProjectDetailView: View {
         } else {
             editTaskText = t.text
             editingTask = t
+        }
+    }
+
+    private func startEditing(_ g: Goal) {
+        if sizeClass == .regular {
+            edit = TextEdit(kind: .goal(g.index), initial: g.text)   // iPad/Mac: a full-width sheet, as for tasks
+        } else {
+            editGoalText = g.text
+            editingGoal = g
         }
     }
 

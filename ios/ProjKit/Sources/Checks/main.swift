@@ -56,7 +56,9 @@ if args.count == 4, args[1] == "--mutate" {
         var photo = try Ops.newProject(ws, title: "Crosscheck Scanner", area: area)
         try Ops.addGoal(ws, photo, "Scan the slides")           // goal #1 (the template may have none)
         try Ops.setGoal(ws, photo, index: 0, done: true)
-        try Ops.addGoal(ws, photo, "Buy a scanner: Epson FF-680W")
+        try Ops.addGoal(ws, photo, "Buy a scanner")
+        photo = ws.load(photo.url)
+        try Ops.editGoal(ws, photo, index: photo.goals.count - 1, text: "Buy a scanner: Epson FF-680W")
         try Ops.addNote(ws, photo, "Edited on iPhone\nsecond line")
         try Ops.addLink(ws, photo, url: "https://example.com/a?b=c#d", title: "Example: \"quoted\"")
         try Ops.setSection(ws, photo, "Description", "Consolidate **all** photos.\n\n- prints\n- slides")
@@ -729,6 +731,24 @@ test("statuses: backlog and blocked (same list as projkit/project.py STATUSES)")
     do { try Ops.setStatus(ws, p, "stuck") } catch { threw += 1 }
     do { try Ops.setStatus(ws, p, "closed") } catch { threw += 1 }
     eq(threw, 2, "unknown status and closed rejected")
+}
+
+test("ops: edit a goal") {
+    // same steps as tests/test_ops.py::test_edit_goal_keeps_done
+    let ws = try tempWorkspace()
+    let p = try Ops.newProject(ws, title: "E", area: "House")
+    try Ops.addGoal(ws, p, "Get quotes")
+    try Ops.setGoal(ws, ws.load(p.url), index: 0, done: true)
+    try Ops.editGoal(ws, ws.load(p.url), index: 0, text: "  Get three\nquotes ")
+    let g = ws.load(p.url).goals[0]
+    eq(g.text, "Get three quotes"); eq(g.done, true); check(g.doneOn != nil, "done_on kept")
+    try Ops.editGoal(ws, ws.load(p.url), index: 0, text: "true")
+    eq(ws.load(p.url).goals[0].text, "true")
+    for (i, t) in [(0, "  "), (8, "x")] {
+        var threw = false
+        do { try Ops.editGoal(ws, ws.load(p.url), index: i, text: t) } catch { threw = true }
+        check(threw, "rejected: index \(i) text '\(t)'")
+    }
 }
 
 test("ops: new project, goals, close/reopen, rename, uniqueness") {

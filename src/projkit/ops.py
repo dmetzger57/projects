@@ -224,6 +224,17 @@ def set_goal(p: Project, ref: str, done: bool) -> dict:
     return g
 
 
+def edit_goal(p: Project, ref: str, text: str) -> dict:
+    """Replaces the goal's text (one line), keeping its done mark and done_on."""
+    t = " ".join(text.replace("\r", "\n").split("\n")).strip()
+    if not t:
+        raise OpError("goal text is empty")
+    g = p.meta["goals"][_goal_index(p, ref)]
+    g["text"] = t
+    p.save()
+    return g
+
+
 def remove_goal(p: Project, ref: str) -> dict:
     g = p.meta["goals"].pop(_goal_index(p, ref))
     p.save()

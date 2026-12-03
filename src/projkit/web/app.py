@@ -429,8 +429,19 @@ def create_app(ws: Workspace) -> FastAPI:
         return out
 
     # ---- project partial updates -------------------------------------------
-    def goals_partial(request: Request, p: Project):
-        return partial(request, "_goals.html", **_project_ctx(Project.load(p.dir)))
+    def goals_partial(request: Request, p: Project, editing: int | None = None):
+        return partial(request, "_goals.html", goal_edit=editing, **_project_ctx(Project.load(p.dir)))
+
+    @app.get("/p/{key}/goals", response_class=HTMLResponse)
+    def goals_view(request: Request, key: str, edit: int | None = None):
+        return goals_partial(request, get_project(key), edit)
+
+    @app.post("/p/{key}/goals/{n}/edit")
+    def goal_edit(request: Request, key: str, n: int, text: str = Form(...)):
+        p = get_project(key)
+        if text.strip():
+            ops.edit_goal(p, str(n), text)
+        return goals_partial(request, p)
 
     @app.post("/p/{key}/goals")
     def goal_add(request: Request, key: str, text: str = Form(...)):

@@ -32,7 +32,7 @@ swipe right to restore one ·
 **Projects:** projects by area (each area's and project's name shows its open tasks, e.g. "Personal (7)", "Roof (4)"; closed projects don't count toward their area), filters, search, goal progress and spending; tap an area's name to collapse it
 to just the name, or use the Collapse All / Expand All toolbar button (also in each area's ⋯ menu); reorder areas from the area's ⋯ menu or + › Reorder Areas, and projects within an area by
 dragging or long-press › Move (the same layout as the web overview) ·
-**Project:** status, goals (tap to tick off, swipe to delete), a **Tasks** checklist (tap the box
+**Project:** status, goals (tap to tick off, long-press or right-click › Edit Goal to change the text, swipe to delete), a **Tasks** checklist (tap the box
 to tick, tap the text to edit, swipe or long-press to edit, move or delete; drag to reorder; long-press ›
 Attach File/Link to add files from iCloud Drive › Documents or URLs, tap one to open it; long-press › Add Note
 for notes shown under the task, tap a note to edit it, long-press it to delete), notes, **Photos** (Take Photo with the camera or Choose from Photos, with a note; tap to view, touch and hold

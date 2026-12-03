@@ -81,6 +81,21 @@ def test_goals(ws):
         ops.set_goal(p, "9", True)
 
 
+def test_edit_goal_keeps_done(ws):
+    # same steps as "ops: edit a goal" in ios/ProjKit/Sources/Checks/main.swift
+    p = ops.new_project(ws, "E", "House")
+    ops.add_goal(p, "Get quotes")
+    ops.set_goal(p, "1", True)
+    ops.edit_goal(p, "quotes", "  Get three\nquotes ")
+    g = Project.load(p.dir).goals[0]
+    assert g["text"] == "Get three quotes" and g["done"] is True and g["done_on"] == dt.date.today()
+    ops.edit_goal(Project.load(p.dir), "1", "true")          # stays a string, not a bool
+    assert Project.load(p.dir).goals[0]["text"] == "true"
+    for ref, text in (("1", "  "), ("9", "x")):
+        with pytest.raises(ops.OpError):
+            ops.edit_goal(Project.load(p.dir), ref, text)
+
+
 def test_close_and_reopen_keep_area(ws):
     p = ops.new_project(ws, "C", "Personal")
     p = ops.close(ws, p)

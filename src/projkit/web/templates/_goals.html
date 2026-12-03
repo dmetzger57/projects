@@ -7,15 +7,26 @@
   <ul class="goals">
     {% for g in p.goals %}
     <li class="{{ 'done' if g.get('done') }}">
+      {% if goal_edit == loop.index %}
+      <form class="task-edit editing" hx-post="{{ url }}/goals/{{ loop.index }}/edit" hx-target="#goals" hx-swap="outerHTML">
+        <input name="text" value="{{ g.get('text') }}" aria-label="Goal text" required autofocus
+               onkeydown="if(event.key==='Escape'){htmx.ajax('GET','{{ url }}/goals',{target:'#goals',swap:'outerHTML'})}">
+        <button class="btn small primary">Save</button>
+        <button type="button" class="btn small" hx-get="{{ url }}/goals" hx-target="#goals" hx-swap="outerHTML">Cancel</button>
+      </form>
+      {% else %}
       <label>
         <input type="checkbox" {{ 'checked' if g.get('done') }}
                hx-post="{{ url }}/goals/{{ loop.index }}/toggle" hx-target="#goals" hx-swap="outerHTML">
         <span>{{ g.get('text') }}</span>
       </label>
       {% if g.get('done_on') %}<span class="muted small">{{ g.get('done_on') }}</span>{% endif %}
+      <button class="x edit" title="Edit goal" aria-label="Edit goal “{{ g.get('text') }}”"
+              hx-get="{{ url }}/goals?edit={{ loop.index }}" hx-target="#goals" hx-swap="outerHTML">✎</button>
       <button class="x" title="Remove goal" aria-label="Remove goal"
               hx-post="{{ url }}/goals/{{ loop.index }}/delete" hx-target="#goals" hx-swap="outerHTML"
               hx-confirm="Remove goal “{{ g.get('text') }}”?">×</button>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

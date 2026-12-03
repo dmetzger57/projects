@@ -867,6 +867,19 @@ public enum Ops {
         }
     }
 
+    /// Replaces the goal's text (one line), keeping its done mark and done_on. Same as ops.edit_goal.
+    public static func editGoal(_ ws: Workspace, _ p: Project, index: Int, text: String) throws {
+        let t = text.replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
+            .joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { throw OpError("goal text is empty") }
+        try editList(ws, p, "goals") { goals in
+            guard goals.indices.contains(index) else { throw OpError("no goal #\(index + 1)") }
+            var m = goals[index].map ?? YAMLMap([("text", goals[index])])
+            m["text"] = .string(t)
+            goals[index] = .map(m)
+        }
+    }
+
     /// Moves goal `from` so it ends up at position `to` (both 0-based, in the list as it is now).
     public static func moveGoal(_ ws: Workspace, _ p: Project, from: Int, to: Int) throws {
         try editList(ws, p, "goals") { goals in

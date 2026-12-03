@@ -43,6 +43,7 @@ proj show photo
 proj new "Roof Repair" -a House
 proj note photo "Bought a scanner"
 proj goal add|done|undo|rm photo <goal>
+proj goal edit photo <goal> "New text"   # keeps it done if it was
 proj task ls photo                      # Tasks checklist (## Tasks in README.md)
 proj task add|done|undo|rm photo <task>
 proj task edit photo <task> "new text"

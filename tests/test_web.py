@@ -66,6 +66,14 @@ def test_goal_toggle_add_delete(client, ws):
     assert [g["text"] for g in proj(ws).goals] == ["Hire roofer"]
 
 
+def test_goal_edit(client, ws):
+    r = client.get("/p/Roof%20Repair/goals?edit=1", headers=HX)
+    assert 'aria-label="Goal text"' in r.text and 'value="Get quotes"' in r.text
+    r = client.post("/p/Roof%20Repair/goals/1/edit", data={"text": "Get three quotes"}, headers=HX)
+    assert r.status_code == 200 and "Get three quotes" in r.text and 'aria-label="Goal text"' not in r.text
+    assert [g["text"] for g in proj(ws).goals] == ["Get three quotes"]
+
+
 def test_notes_links_sections(client, ws):
     client.post("/p/Roof%20Repair/notes", data={"text": "Called roofer"}, headers=HX)
     assert "Called roofer" in proj(ws).notes[-1].text

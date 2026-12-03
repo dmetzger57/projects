@@ -299,6 +299,13 @@ def goal_undo(project: str, goal: str, root: Optional[Path] = RootOpt, receipts:
     console.print(f"☐ {g['text']}")
 
 
+@goal_app.command("edit")
+def goal_edit(project: str, goal: str, text: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Replace a goal's text (it stays done if it was)."""
+    g = _run(ops.edit_goal, _pick(_ws(root, receipts), project), goal, text)
+    console.print(f"edited: {g['text']}", highlight=False)
+
+
 @goal_app.command("rm")
 def goal_rm(project: str, goal: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
     g = _run(ops.remove_goal, _pick(_ws(root, receipts), project), goal)
