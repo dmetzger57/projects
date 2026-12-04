@@ -3,6 +3,11 @@
 CLI, local web UI, and iPhone/iPad/Mac app ([ios/](ios/README.md)) for the project folders in `~/Documents/Projects`.
 The file format is defined in [SPEC.md](SPEC.md); the files are the source of truth.
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms: macOS 15+ · iOS/iPadOS 17+](https://img.shields.io/badge/platforms-macOS%2015%2B%20%C2%B7%20iOS%2FiPadOS%2017%2B-lightgrey.svg)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-lightgrey.svg)
+![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-lightgrey.svg)
+
 ## ▶ Demo videos
 
 Short guided tours of every front end, recorded on a fictional demo workspace. Click a picture to watch
@@ -184,9 +189,9 @@ reveal in Finder), idea backlog with "Make project", and a Health page with one-
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Source: https://github.com/dmetzger57/projects
-
-`proj about --licenses`, the web UI's **About** page (footer link, `/about`) and the apps' About screen
-(Settings › License & Acknowledgements; on the Mac also Proj › About Proj) show the repository link, this
-license and the third-party components with their licenses. The CLI and web UI use the Python packages listed
-there plus the vendored htmx (0BSD); the apps use Apple frameworks only.
+Projects (`proj` and the Proj apps) is free, open-source software under the [MIT License](LICENSE).
+© 2026 Dennis Metzger. The apps show the license and link to this repository under
+Settings › About › License & Acknowledgements (on the Mac also Proj › About Proj); the CLI shows it with
+`proj about --licenses` and the web UI on its **About** page, along with the third-party components the
+CLI and web UI use (Python packages and the vendored htmx, 0BSD; the apps use Apple frameworks only).
+`make check` verifies that the license in the apps matches `LICENSE`.
