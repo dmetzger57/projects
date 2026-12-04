@@ -27,6 +27,18 @@ $PROJ_ROOT (default ~/Documents/Projects)
 - Hidden files (`.DS_Store`, …) are ignored.
 - **No symlinks or Finder aliases.** `~/Documents` is iCloud-synced and symlinks do not sync reliably.
 
+### Setup
+
+A folder with no `1 - Template` and no areas (or no folder at all) **needs setup**. Setting it up
+(`proj init`, the web UI's Set up page, the apps' Set Up Projects screen) creates, leaving anything that
+exists alone: the folder itself, `1 - Template/` with `Documents/`, `Receipts/` and the default
+`README.md` (the empty front matter and `## Description`, `## Project Files`, `## Notes`), `2 - Closed/`,
+`0 - Idea Backlog.md` (`# Idea Backlog`), optionally `3 - Receipts/`, and the chosen areas. Area names
+follow the naming rules below, can't match `^\d+ - `, and are unique ignoring case. Before setup, tools
+don't write into the folder: Today, Week and the Archive are created on first use only in a folder that exists.
+When `PROJ_RECEIPTS` isn't set, a workspace with its own `3 - Receipts/` uses it as the receipts root if
+`~/Documents/Receipts` doesn't exist.
+
 ## README.md
 
 YAML front matter, then a Markdown body.

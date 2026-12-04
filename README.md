@@ -42,13 +42,30 @@ Common tasks are in the [Makefile](Makefile) (`make` lists them): `make check` (
 cross-check), `make restart-web`, `make install` (Mac, iPhone and iPad; `make install-mac` for just the Mac), `make sim TAB=projects` / `make screenshot`, `make demo-mac` / `demo-iphone` / `demo-ipad` / `demo-web` (demo videos; see `scripts/demo/README.md`)
 (simulator on a copy of your projects), `make release`.
 
-Environment: `PROJ_ROOT` (default `~/Documents/Projects`), `PROJ_RECEIPTS` (default `~/Documents/Receipts`).
+Environment: `PROJ_ROOT` (default `~/Documents/Projects`), `PROJ_RECEIPTS` (default `~/Documents/Receipts`, or
+the projects folder's own `3 - Receipts` when that exists and `~/Documents/Receipts` doesn't).
+
+## First run
+
+A new projects folder (missing or empty) has to be set up once. The apps show a **Set Up Projects** screen,
+the web UI opens its **Set up** page, and from the terminal:
+
+```sh
+proj init --area Home --area Work [--receipts-inside] [--root ~/Documents/Projects]
+```
+
+This creates the folder if needed, the template, `2 - Closed`, the idea backlog and the areas; anything
+already there is left alone, so it's safe to run again (e.g. to add areas). `--receipts-inside` keeps
+receipts in `3 - Receipts` inside the folder, for people without `~/Documents/Receipts`. Until a folder is
+set up, other commands stop with this hint instead of creating files in it.
 
 ## Commands
 
 Projects are referenced by (partial/fuzzy) name; goals and ideas by number or text.
 
 ```sh
+proj init [-a AREA ...] [--receipts-inside]   # set up a new projects folder (see First run)
+proj area ls | proj area add "Finances"      # areas (web: Add area on the Overview; apps: New Area)
 proj ls [-a AREA] [-s STATUS] [--closed]   # each area and project with its open tasks: "Personal (7)", "Roof (4)" (web/app too)
 proj show photo
 proj new "Roof Repair" -a House

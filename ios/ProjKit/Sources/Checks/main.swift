@@ -854,6 +854,7 @@ test("ops: ideas and promote") {
     check(backlog.hasPrefix("# Idea Backlog\n\n- Solar\n"), "backlog format")
 }
 
+// same steps as tests/test_setup.py (test_setup_empty_folder_and_areas)
 test("setup: empty folder becomes a workspace; areas") {
     let base = FileManager.default.temporaryDirectory.appendingPathComponent("projkit-setup-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)

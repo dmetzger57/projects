@@ -21,6 +21,10 @@
 <div class="layout">
   <div class="col-main">
     <div class="areas-bar">
+      <form class="inline add-area" hx-post="/area/new">
+        <input name="name" placeholder="New area" aria-label="New area name" required size="12">
+        <button class="link-quiet">Add area</button>
+      </form>
       <button type="button" class="link-quiet" hx-post="/area/collapse" hx-vals='{"collapsed": 1, "all": 1}'>Collapse all</button>
       <button type="button" class="link-quiet" hx-post="/area/collapse" hx-vals='{"collapsed": 0, "all": 1}'>Expand all</button>
       {% if areas_manual %}
@@ -66,7 +70,7 @@
       </section>
       {% endif %}
     {% else %}
-      <p class="empty">No areas found.</p>
+      <p class="empty">No areas yet: add one above.</p>
     {% endfor %}
     {% if not areas.values()|select|list %}<p class="empty">Nothing matches.</p>{% endif %}
   </div>

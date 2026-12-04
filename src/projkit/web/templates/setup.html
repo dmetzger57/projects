@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Set up · Projects{% endblock %}
+{% block body %}
+<section class="panel narrow setup">
+  <h1>Set up your projects folder</h1>
+  <p>{{ root|tilde }} {{ "doesn't exist yet" if missing else "isn't set up for Projects yet" }}.
+     Setting it up adds a project template, a Closed folder, an idea backlog and the areas below.
+     Nothing already in the folder is changed.</p>
+  <form hx-post="/setup" class="stack">
+    <label>Areas <span class="muted">(one per line: they group your projects, e.g. Home, Garden, Finances)</span>
+      <textarea name="areas" rows="4" required>Home
+Personal
+Work</textarea>
+    </label>
+    <label class="check"><input type="checkbox" name="receipts_inside" value="1" {{ 'checked' if not receipts_exists }}>
+      Keep receipts in “3 - Receipts” inside this folder
+      <span class="muted">({{ "recommended: " if not receipts_exists }}otherwise receipts go to {{ receipts|tilde }})</span></label>
+    <div class="row-end"><button class="btn primary">Set up folder</button></div>
+  </form>
+  <p class="muted">Using a different folder? Restart with <code>proj serve --root &lt;folder&gt;</code>
+     (or set <code>PROJ_ROOT</code>). From a terminal: <code>proj init --area Home --area Work</code>.</p>
+</section>
+{% endblock %}

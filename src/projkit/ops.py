@@ -37,6 +37,71 @@ def _check_name(name: str) -> str:
     return name
 
 
+def require_root(ws: Workspace) -> None:
+    """Refuses to write into a projects folder that doesn't exist (instead of quietly creating it,
+    e.g. at a mistyped --root)."""
+    if not ws.root.is_dir():
+        raise OpError(f"projects folder not found: {ws.root} (create it with `proj init`)")
+
+
+# ---- workspace setup -----------------------------------------------------------
+# Mirrors ProjKit `Ops.newArea` / `Ops.setUpWorkspace` (same template text, byte for byte).
+TEMPLATE_README = """---
+format: 1
+title: Project
+area: Area
+status: active
+created:
+closed:
+tags: []
+goals: []
+links: []
+receipts: []
+---
+
+## Description
+
+## Project Files
+
+## Notes
+"""
+
+
+def new_area(ws: Workspace, name: str) -> Path:
+    """Creates an area folder (names starting "<digits> - " are reserved for system folders)."""
+    name = _check_name(name)
+    if Workspace.is_reserved(name):
+        raise OpError('area names can\'t start with a number and " - "')
+    require_root(ws)
+    if any(a.lower() == name.lower() for a in ws.areas()):
+        raise OpError(f"area '{name}' already exists")
+    d = ws.root / name
+    d.mkdir()
+    return d
+
+
+def set_up_workspace(ws: Workspace, areas: list[str], receipts_inside: bool = False) -> None:
+    """Makes an empty (or partial, or missing) folder into a projects workspace. Idempotent: existing
+    items are left alone. With `receipts_inside`, creates `3 - Receipts` for receipts."""
+    ws.root.mkdir(parents=True, exist_ok=True)
+    tpl = ws.template_dir
+    for d in (tpl, tpl / "Documents", tpl / "Receipts", ws.closed_dir):
+        d.mkdir(exist_ok=True)
+    readme = tpl / README
+    if not readme.exists():
+        readme.write_text(TEMPLATE_README, encoding="utf-8")
+    backlog = ws.root / f"{BACKLOG_STEM}.md"
+    if not backlog.exists():
+        backlog.write_text("# Idea Backlog\n\n", encoding="utf-8")
+    if receipts_inside:
+        ws.internal_receipts_dir.mkdir(exist_ok=True)
+    seen = {a.lower() for a in ws.areas()}
+    for a in (x.strip() for x in areas):
+        if a and a.lower() not in seen:
+            seen.add(a.lower())
+            new_area(ws, a)
+
+
 def _seq(p: Project, key: str) -> CommentedSeq:
     if not isinstance(p.meta.get(key), list):
         p.meta[key] = CommentedSeq()
@@ -1326,6 +1391,7 @@ def ideas(ws: Workspace) -> list[str]:
 
 
 def _write_ideas(ws: Workspace, items: list[str]) -> None:
+    require_root(ws)
     f = backlog_path(ws)
     lines = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
     # keep whatever precedes the first bullet (title, intro text)
@@ -1614,7 +1680,8 @@ def body_set_task_id(body: str, index: int, task_id: str) -> str:
 def ensure_today(ws: Workspace) -> Project:
     t = ws.today()
     if t is None:
-        ws.today_dir.mkdir(parents=True, exist_ok=True)
+        require_root(ws)
+        ws.today_dir.mkdir(exist_ok=True)
         readme = ws.today_dir / README
         if not readme.exists():
             readme.write_text(TODAY_README)
@@ -1802,7 +1869,8 @@ WEEK_SORTS = ("project", "name")
 def ensure_week(ws: Workspace) -> Project:
     w = ws.week()
     if w is None:
-        ws.week_dir.mkdir(parents=True, exist_ok=True)
+        require_root(ws)
+        ws.week_dir.mkdir(exist_ok=True)
         readme = ws.week_dir / README
         if not readme.exists():
             readme.write_text(WEEK_README)
@@ -1994,7 +2062,8 @@ ARCHIVE_SORTS = ("newest", "oldest", "name", "project")
 def ensure_archive(ws: Workspace) -> Project:
     a = ws.archive()
     if a is None:
-        ws.archive_dir.mkdir(parents=True, exist_ok=True)
+        require_root(ws)
+        ws.archive_dir.mkdir(exist_ok=True)
         readme = ws.archive_dir / README
         if not readme.exists():
             readme.write_text(ARCHIVE_README)

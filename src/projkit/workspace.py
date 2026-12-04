@@ -17,14 +17,21 @@ OVERVIEW_STEM = "0 - Overview"    # manual order and collapsed tiles of the Proj
 TODAY_DIR = "0 - Today"          # the Today list: a project outside the areas
 ARCHIVE_DIR = "0 - Archive"      # archived tasks from every project, also outside the areas
 WEEK_DIR = "0 - Week"            # the Week list: what matters this week (Today's tasks land here too)
+INTERNAL_RECEIPTS_DIR = "3 - Receipts"   # receipts kept inside the projects folder (set up with receipts inside)
 
 
 def default_root() -> Path:
     return Path(os.environ.get("PROJ_ROOT", "~/Documents/Projects")).expanduser()
 
 
-def default_receipts_root() -> Path:
-    return Path(os.environ.get("PROJ_RECEIPTS", "~/Documents/Receipts")).expanduser()
+def default_receipts_root(root: Path | None = None) -> Path:
+    """PROJ_RECEIPTS, else ~/Documents/Receipts; a workspace set up with receipts inside it (and no
+    ~/Documents/Receipts) uses its own `3 - Receipts`."""
+    if "PROJ_RECEIPTS" in os.environ:
+        return Path(os.environ["PROJ_RECEIPTS"]).expanduser()
+    shared = Path("~/Documents/Receipts").expanduser()
+    inside = (root or default_root()) / INTERNAL_RECEIPTS_DIR
+    return inside if not shared.is_dir() and inside.is_dir() else shared
 
 
 def _visible_dirs(p: Path) -> list[Path]:
@@ -40,7 +47,23 @@ class Workspace:
 
     @classmethod
     def default(cls) -> "Workspace":
-        return cls(default_root(), default_receipts_root())
+        root = default_root()
+        return cls(root, default_receipts_root(root))
+
+    @staticmethod
+    def is_reserved(name: str) -> bool:
+        """System folders start with "<digits> - "; areas can't."""
+        return bool(RESERVED_RE.match(name))
+
+    @property
+    def needs_setup(self) -> bool:
+        """No template and no areas: an empty (or missing) folder that `set_up_workspace` should prepare.
+        Mirrors ProjKit `Workspace.needsSetup`."""
+        return not self.template_dir.is_dir() and not self.areas()
+
+    @property
+    def internal_receipts_dir(self) -> Path:
+        return self.root / INTERNAL_RECEIPTS_DIR
 
     @property
     def template_dir(self) -> Path:

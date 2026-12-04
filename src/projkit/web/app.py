@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import RedirectResponse, FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -65,6 +65,10 @@ def create_app(ws: Workspace) -> FastAPI:
             return PlainTextResponse("forbidden host", status_code=403)   # DNS-rebinding guard
         if request.method not in ("GET", "HEAD") and request.headers.get("hx-request") != "true":
             return PlainTextResponse("missing HX-Request header", status_code=403)  # CSRF guard
+        # an empty or missing projects folder: every page leads to the setup page first
+        if (request.method == "GET" and ws.needs_setup
+                and not request.url.path.startswith(("/setup", "/static", "/api", "/about"))):
+            return RedirectResponse("/setup", status_code=303)
         try:
             return await call_next(request)
         except ProjectError as e:          # OpError and unreadable-README refusals
@@ -141,6 +145,28 @@ def create_app(ws: Workspace) -> FastAPI:
                     recent=[(n, p, purl(p)) for n, p in recent], ideas=ops.ideas(ws), totals=totals)
 
     # ---- overview layout: collapsed tiles, manual order ----------------------
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_page(request: Request):
+        if not ws.needs_setup:
+            return RedirectResponse("/", status_code=303)
+        return page(request, "setup.html", root=ws.root, missing=not ws.root.exists(),
+                    receipts=ws.receipts_root, receipts_exists=ws.receipts_root.is_dir(), issue_count=0)
+
+    @app.post("/setup")
+    def setup_apply(areas: str = Form(""), receipts_inside: int = Form(0)):
+        names = [a.strip() for a in areas.replace(",", "\n").splitlines() if a.strip()]
+        if not names:
+            raise HTTPException(400, "add at least one area")
+        ops.set_up_workspace(ws, names, bool(receipts_inside))
+        if receipts_inside and not ws.receipts_root.is_dir():
+            ws.receipts_root = ws.internal_receipts_dir      # same rule as default_receipts_root
+        return redirect("/")
+
+    @app.post("/area/new")
+    def area_new(name: str = Form(...)):
+        ops.new_area(ws, name)
+        return _refresh()
+
     @app.post("/area/collapse")
     def area_collapse(area: str = Form(""), collapsed: int = Form(...), all: int = Form(0)):
         ops.set_collapsed(ws, ops.overview_areas(ws) if all else [area], bool(collapsed))

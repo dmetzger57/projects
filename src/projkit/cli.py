@@ -18,7 +18,7 @@ from rich.table import Table
 from . import ops, reminders
 from .lint import lint_workspace
 from .project import Project, status_label
-from .workspace import Workspace
+from .workspace import default_receipts_root, default_root, Workspace
 
 app = typer.Typer(no_args_is_help=True, help="Manage projects in ~/Documents/Projects.")
 console = Console()
@@ -37,12 +37,17 @@ def _main(version: bool = typer.Option(False, "--version", "-V", callback=_show_
     """Manage projects in ~/Documents/Projects."""
 
 
-def _ws(root: Optional[Path], receipts: Optional[Path]) -> Workspace:
-    ws = Workspace.default()
-    if root:
-        ws.root = root.expanduser()
-    if receipts:
-        ws.receipts_root = receipts.expanduser()
+def _ws(root: Optional[Path], receipts: Optional[Path], setup_ok: bool = False) -> Workspace:
+    """The workspace for --root/--receipts (or PROJ_ROOT/PROJ_RECEIPTS, or the defaults). Unless
+    `setup_ok`, stops with a hint when the folder isn't set up yet (missing, or no template and no areas)."""
+    r = root.expanduser() if root else default_root()
+    ws = Workspace(r, receipts.expanduser() if receipts else default_receipts_root(r))
+    if not setup_ok and ws.needs_setup:
+        what = "doesn't exist" if not ws.root.exists() else "isn't set up yet"
+        console.print(f"[yellow]The projects folder {ws.root} {what}.[/] Set it up with:\n"
+                      f"  proj init --area Home --area Work" + (f" --root '{ws.root}'" if root else ""),
+                      highlight=False)
+        raise typer.Exit(1)
     return ws
 
 
@@ -94,6 +99,9 @@ def ls(area: Optional[str] = typer.Option(None, "--area", "-a"),
                       f"${p.total_cost:,.2f}" if p.receipts else "")
             first = False
     console.print(t)
+    if not t.rows and not (area or status):
+        first = ws.areas()[0] if ws.areas() else "Home"
+        console.print(f"No projects yet. Create one: proj new \"My first project\" --area {first}", highlight=False)
 
 
 @app.command()
@@ -122,10 +130,55 @@ def show(project: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] 
 
 
 @app.command()
+def init(area: list[str] = typer.Option([], "--area", "-a", help="An area to create (repeatable), e.g. --area Home --area Work"),
+         receipts_inside: bool = typer.Option(False, "--receipts-inside",
+                                              help="Keep receipts in '3 - Receipts' inside the projects folder"),
+         root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Set up a projects folder: the template, Closed, the idea backlog and your areas. Creates the
+    folder if needed; anything already there is left alone, so it's safe to run again."""
+    ws = _ws(root, receipts, setup_ok=True)
+    fresh = ws.needs_setup
+    if fresh and not area:
+        area = ["Home", "Personal", "Work"]
+    before = set(ws.areas())
+    _run(ops.set_up_workspace, ws, area, receipts_inside)
+    added = [a for a in ws.areas() if a not in before]
+    console.print(f"[green]{'set up' if fresh else 'checked'}[/] {ws.root}", highlight=False)
+    if added:
+        console.print(f"areas: {', '.join(added)}", highlight=False)
+    if receipts_inside:
+        console.print(f"receipts: {ws.internal_receipts_dir}", highlight=False)
+    elif not ws.receipts_root.is_dir():
+        console.print(f"[yellow]receipts folder {ws.receipts_root} doesn't exist:[/] create it, pass "
+                      f"--receipts, or run again with --receipts-inside", highlight=False)
+    if fresh:
+        console.print(f"Next: proj new \"My first project\" --area {(added or ws.areas())[0]}", highlight=False)
+
+
+area_app = typer.Typer(help="Areas: the top-level folders that group projects.", no_args_is_help=True)
+app.add_typer(area_app, name="area")
+
+
+@area_app.command("ls")
+def area_ls(root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """List the areas."""
+    ws = _ws(root, receipts)
+    for a in ops.overview_areas(ws):
+        console.print(a, highlight=False)
+
+
+@area_app.command("add")
+def area_add(name: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Create an area."""
+    d = _run(ops.new_area, _ws(root, receipts, setup_ok=True), name)
+    console.print(f"[green]created[/] {d}", highlight=False)
+
+
+@app.command()
 def lint(fix: bool = typer.Option(False, "--fix", help="Apply safe automatic fixes"),
          root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
     """Check the projects tree for structural problems."""
-    ws = _ws(root, receipts)
+    ws = _ws(root, receipts, setup_ok=True)
     issues = lint_workspace(ws)
     colors = {"error": "red", "warn": "yellow", "info": "blue"}
     for i in issues:
@@ -168,7 +221,7 @@ def migrate(dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Print t
     from .workspace import BACKLOG_STEM
 
     logging.getLogger("pypdf").setLevel(logging.ERROR)
-    ws = _ws(root, receipts)
+    ws = _ws(root, receipts, setup_ok=True)
     jobs: list[tuple[Path, str, str]] = []  # (dir, title, area)
     if ws.template_dir.is_dir():
         jobs.append((ws.template_dir, "Project", "Area"))
@@ -1326,7 +1379,7 @@ def serve(port: int = typer.Option(8765, "--port", "-p"),
     console.print(f"Projects UI at [bold]{url}[/]  (Ctrl-C to stop)")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
-    uvicorn.run(create_app(_ws(root, receipts)), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(_ws(root, receipts, setup_ok=True)), host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":
