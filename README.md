@@ -3,6 +3,17 @@
 CLI, local web UI, and iPhone/iPad/Mac app ([ios/](ios/README.md)) for the project folders in `~/Documents/Projects`.
 The file format is defined in [SPEC.md](SPEC.md); the files are the source of truth.
 
+## ▶ Demo videos
+
+Short guided tours of every front end, recorded on a fictional demo workspace. Click a picture to watch
+(the MP4 downloads from the [Demo videos release](https://github.com/dmetzger57/projects/releases/tag/demo-videos)).
+
+| Mac (3 min) | iPhone (4 min) |
+|---|---|
+| [![Mac app tour](docs/demo/mac.png)](https://github.com/dmetzger57/projects/releases/download/demo-videos/proj-mac-demo.mp4) | [![iPhone app tour](docs/demo/iphone.png)](https://github.com/dmetzger57/projects/releases/download/demo-videos/proj-iphone-demo.mp4) |
+| **iPad (5 min)** | **Web UI (2.5 min)** |
+| [![iPad app tour](docs/demo/ipad.png)](https://github.com/dmetzger57/projects/releases/download/demo-videos/proj-ipad-demo.mp4) | [![Web UI tour](docs/demo/web.png)](https://github.com/dmetzger57/projects/releases/download/demo-videos/proj-web-demo.mp4) |
+
 ## Screenshots (Mac app)
 
 **Projects**: areas in the sidebar list, with an overview of each project's goals, tasks and spending.

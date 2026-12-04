@@ -38,7 +38,7 @@ AGENT     := gui/$(shell id -u)/com.dmetzger57.proj-serve
 WEB_URL   := http://127.0.0.1:8765/
 
 .PHONY: help version setup test checks crosscheck check lint serve restart-web web-log xcodeproj \
-        build-sim sim screenshot demo-mac demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg signing-probe release clean
+        build-sim sim screenshot demo-mac demo-publish demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg signing-probe release clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -134,6 +134,9 @@ DEMO := $(BUILD)/demo
 demo-mac: ## Record the Mac demo video (takes over the mouse ~3 min) -> ios/build/demo/proj-mac-demo.mp4
 	scripts/demo/mac/record.sh $(DEMO)/mac
 	python3 scripts/demo/compose.py $(DEMO)/mac Mac $(DEMO)/proj-mac-demo.mp4
+
+demo-publish: ## Upload the recorded demo videos to the GitHub "demo-videos" release linked from the README
+	gh release upload demo-videos $(DEMO)/proj-*-demo.mp4 --clobber
 
 demo-iphone: ## Record the iPhone demo video on a simulator -> ios/build/demo/proj-iphone-demo.mp4
 	scripts/demo/ios/record.sh $(DEMO)/iphone iPhone

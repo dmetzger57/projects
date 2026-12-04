@@ -11,6 +11,9 @@ make demo-ipad      # ios/build/demo/proj-ipad-demo.mp4    (simulator "iPad Pro 
 make demo-web       # ios/build/demo/proj-web-demo.mp4     (headless Chrome; ~3.5 min, runs in the background)
 ```
 
+`make demo-publish` uploads the finished videos to the GitHub release `demo-videos`, which the main
+README links to (thumbnails in `docs/demo/`).
+
 All output (demo data, Debug builds, raw recordings) goes in `ios/build/demo/<platform>/`.
 Needs `ffmpeg`, ImageMagick (`magick`) and the Python venv (`make setup`); the web tour also needs Google
 Chrome and Node 22+.
