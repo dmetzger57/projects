@@ -117,6 +117,7 @@ proj edit photo            # $EDITOR
 proj lint [--fix]
 proj migrate [--dry-run]   # one-time Readme.pages → README.md (drives Pages)
 proj serve [-p 8765] [--no-open]   # web UI
+proj about [--licenses]    # version, GitHub link, license, third-party components
 ```
 
 ## Versions
@@ -152,3 +153,12 @@ reveal in Finder), idea backlog with "Make project", and a Health page with one-
 - `src/projkit/migrate.py` — Pages export via AppleScript (Word for structure, PDF for URLs)
 - `src/projkit/cli.py` — Typer CLI
 - `src/projkit/web/` — FastAPI + htmx UI (`app.py`, `templates/`, `static/`)
+
+## License
+
+MIT. See [LICENSE](LICENSE). Source: https://github.com/dmetzger57/projects
+
+`proj about --licenses`, the web UI's **About** page (footer link, `/about`) and the apps' About screen
+(Settings › License & Acknowledgements; on the Mac also Proj › About Proj) show the repository link, this
+license and the third-party components with their licenses. The CLI and web UI use the Python packages listed
+there plus the vendored htmx (0BSD); the apps use Apple frameworks only.

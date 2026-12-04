@@ -39,6 +39,9 @@ struct ProjApp: App {
         #if os(macOS)
         .defaultSize(width: 1180, height: 800)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Proj") { About.showPanel() }
+            }
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.syncWithICloud() } }
                     .keyboardShortcut("r")

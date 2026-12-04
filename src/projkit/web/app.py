@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 
 from .. import ops, reminders
-from ..about import version_string
+from ..about import REPO_URL, license_text, third_party, version_string
 from ..lint import lint_workspace
 from ..project import STATUSES, Project, ProjectError, status_label
 from ..workspace import ARCHIVE_DIR, TODAY_DIR, WEEK_DIR
@@ -883,6 +883,10 @@ def create_app(ws: Workspace) -> FastAPI:
     @app.post("/new")
     def new_create(title: str = Form(...), area: str = Form(...), status: str = Form("active")):
         return redirect(purl(ops.new_project(ws, title, area, status)))
+
+    @app.get("/about", response_class=HTMLResponse)
+    def about_page(request: Request):
+        return page(request, "about.html", repo_url=REPO_URL, license=license_text(), components=third_party())
 
     @app.get("/ideas", response_class=HTMLResponse)
     def ideas_page(request: Request):

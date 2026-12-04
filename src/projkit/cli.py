@@ -1286,6 +1286,31 @@ def idea_promote(idea: str, area: str = typer.Option(..., "--area", "-a"),
 
 
 @app.command()
+def about(licenses: bool = typer.Option(False, "--licenses", "-l", help="Also print the full license texts.")):
+    """Show the version, the GitHub repository, the license and the third-party components."""
+    from .about import REPO_URL, license_text, third_party, version_string
+    console.print(f"[bold]proj[/] {version_string()}", highlight=False)
+    console.print(f"Source: {REPO_URL}", highlight=False)
+    console.print("License: MIT (see below)" if licenses else "License: MIT  (proj about --licenses for the full texts)",
+                  highlight=False)
+    if licenses:
+        console.print()
+        console.print(license_text().strip(), markup=False, highlight=False)
+    console.print()
+    console.print("[bold]Third-party components[/] (CLI and web UI; the Mac, iPhone and iPad apps use Apple frameworks only)")
+    t = Table(box=None, header_style="bold")
+    for col in ("Name", "Version", "License"):
+        t.add_column(col)
+    for c in third_party():
+        t.add_row(c.name, c.version, c.license)
+    console.print(t)
+    if licenses:
+        for c in third_party():
+            console.rule(f"{c.name} {c.version} ({c.license})")
+            console.print(c.text or "(no license file shipped)", markup=False, highlight=False)
+
+
+@app.command()
 def serve(port: int = typer.Option(8765, "--port", "-p"),
           open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser"),
           root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):

@@ -338,6 +338,12 @@ li.done .archived-text { color: var(--muted); text-decoration: line-through; }
 
 /* footer */
 .site-footer { max-width: 1180px; margin: 0 auto; padding: 8px 24px 28px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.site-footer a { color: inherit; }
+/* about page */
+.about pre.license { white-space: pre-wrap; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; overflow-x: auto; }
+.about table.licenses { border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+.about table.licenses th, .about table.licenses td { text-align: left; padding: 3px 16px 3px 0; }
+.about details.license-text summary { cursor: pointer; padding: 3px 0; font-size: 13px; }
 
 /* photos */
 .photo-grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

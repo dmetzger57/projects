@@ -65,7 +65,7 @@ def main() -> None:
         # the Mac app is sandboxed: it reaches the projects folder through folders the user picks
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Mac/Proj.entitlements",
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": "YES",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Dennis Metzger. MIT License.",
         "CURRENT_PROJECT_VERSION": "1",
         "DEVELOPMENT_TEAM": args.team,
         "ENABLE_PREVIEWS": "YES",

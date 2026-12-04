@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}About · Projects{% endblock %}
+{% block body %}
+<div class="narrow about">
+  <h1>About</h1>
+  <p>Projects (<code>proj</code>) version {{ VERSION }}</p>
+  <p>Source code: <a href="{{ repo_url }}" target="_blank" rel="noopener">{{ repo_url }}</a></p>
+
+  <h2>License</h2>
+  <pre class="license">{{ license }}</pre>
+
+  <h2>Third-party components</h2>
+  <p class="muted">Used by the CLI and this web UI. The Mac, iPhone and iPad apps use Apple frameworks only.</p>
+  <table class="licenses">
+    <thead><tr><th>Name</th><th>Version</th><th>License</th></tr></thead>
+    <tbody>
+    {% for c in components %}
+      <tr><td>{{ c.name }}</td><td>{{ c.version }}</td><td>{{ c.license }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% for c in components %}
+  <details class="license-text">
+    <summary>{{ c.name }} {{ c.version }} · {{ c.license }}</summary>
+    <pre class="license">{{ c.text or "(no license file shipped)" }}</pre>
+  </details>
+  {% endfor %}
+</div>
+{% endblock %}

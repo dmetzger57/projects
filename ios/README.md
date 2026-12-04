@@ -54,11 +54,18 @@ or, with none selected, an **Overview** of project tiles by area like the web UI
 it, Collapse All / Expand All in the toolbar or on an area name's long-press menu, long-press a tile to move it; the ⊞ button returns to it). Other screens keep their content in a centered,
 readable column. In narrow Split View or Slide Over it falls back to the iPhone layout.
 
+## About and license
+
+Settings › About shows the version and build, a **Source Code** link to
+https://github.com/dmetzger57/projects, and **License & Acknowledgements** (the MIT license, bundled as
+`App/LICENSE.txt`, a copy of the repo's `LICENSE` that a test keeps identical). The app has no third-party
+Swift packages or CocoaPods.
+
 ## Mac app
 
 The same app runs natively on the Mac (macOS 15+): one multiplatform SwiftUI target, not Catalyst. It has a
 sidebar (Today, Week, Projects, Open Tasks, Ideas, Archive) instead of tabs, the iPad's wide layout (project list, Overview
-tiles, project details), Settings in the app menu (⌘,) and View › Refresh (⌘R); it also reloads whenever you
+tiles, project details), Settings in the app menu (⌘,), Proj › About Proj (GitHub link and MIT license) and View › Refresh (⌘R); it also reloads whenever you
 switch back to it. Project Files open in their usual app (Preview, Pages…) instead of Quick Look. There's no
 camera or document scanner; add photos with Choose Photo, and receipts with Choose from Photos or Choose File (Receipts section, or Actions › Add Receipt).
 

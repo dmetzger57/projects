@@ -47,6 +47,10 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Build", value: Self.build)
+                    Link(destination: About.repoURL) {
+                        LabeledContent("Source Code", value: "GitHub")
+                    }
+                    NavigationLink("License & Acknowledgements") { AboutLicenseView() }
                 }
                 Section {
                     Text("Receipts saved by the app don't get the Finder tag “receipt”. Run `proj lint --fix` on the Mac to add it.")
