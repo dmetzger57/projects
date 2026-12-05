@@ -52,7 +52,9 @@ cat > "$OUT/ExportOptions.plist" <<EOF
 EOF
 
 echo "==> $( [ "$DEST" = upload ] && echo Uploading to App Store Connect || echo Exporting .ipa )"
-xcodebuild -exportArchive -archivePath "$OUT/Proj.xcarchive" -exportPath "$OUT/export" \
+# The export copies with /usr/bin/rsync (openrsync), which runs "rsync" from PATH as its other end;
+# a Homebrew rsync found first rejects its options ("Copy failed"). Put the system tools first.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH xcodebuild -exportArchive -archivePath "$OUT/Proj.xcarchive" -exportPath "$OUT/export" \
   -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates "$@" -quiet
 
 if [ "$DEST" = upload ]; then
