@@ -114,13 +114,24 @@ for Project Files and Documents › Receipts). It remembers them.
 A paid membership ($99/year) removes the 7-day limit and allows TestFlight and App Store distribution.
 
 **One-time setup after enrolling**
-1. Xcode → Settings → Accounts: your Apple ID now shows the paid team. In the **Proj** target →
-   Signing & Capabilities, set **Team** to the paid team (not "Personal Team"). Then run
-   `python3 ios/make_xcodeproj.py --team <NEWTEAMID>` once, or just commit Xcode's change.
-2. If the bundle ID `com.dmetzger57.proj` is refused (it was first registered by the free team),
-   pick a new one, e.g. `com.dmetzger57.projapp`, in the same tab.
-3. In [App Store Connect](https://appstoreconnect.apple.com) → Apps → **+** → New App: iOS, any
-   available name (the home-screen name stays "Proj"), the bundle ID from step 2, SKU `proj`.
+1. Xcode → Settings → Accounts: your Apple ID now shows a **Developer Team** (role Admin) in place
+   of "Personal Team". Compare its Team ID (developer.apple.com/account → Membership details) with
+   `DEVELOPMENT_TEAM` in the project. An individual enrollment usually **keeps the Personal Team's
+   ID**, and then the project needs no change. If the ID is different, run
+   `python3 ios/make_xcodeproj.py --team <NEWTEAMID>` once and commit.
+2. **Clear Xcode's cached profiles**, or builds keep reusing the free team's 7-day profiles:
+   ```sh
+   mv ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/* ~/.Trash/
+   make install      # fetches new profiles from the paid team
+   ```
+   Check: `security cms -D -i ios/build/dev/Build/Products/Debug-iphoneos/Proj.app/embedded.mobileprovision`
+   should show an `ExpirationDate` a year out. The Mac app embeds no profile, so it has no
+   expiry date. Reinstall on **every** device. A device you skip keeps its old app, which stops
+   opening when the 7-day profile expires.
+3. If the bundle ID `com.dmetzger57.proj` is refused (only possible with a new Team ID), pick a new
+   one, e.g. `com.dmetzger57.projapp`, in Signing & Capabilities.
+4. In [App Store Connect](https://appstoreconnect.apple.com) → Apps → **+** → New App: iOS, any
+   available name (the home-screen name stays "Proj"), the bundle ID from step 3, SKU `proj`.
    Under **App Privacy**, answer "No data collected".
 
 **Each release**
