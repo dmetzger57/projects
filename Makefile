@@ -38,7 +38,7 @@ AGENT     := gui/$(shell id -u)/com.dmetzger57.proj-serve
 WEB_URL   := http://127.0.0.1:8765/
 
 .PHONY: help version setup test checks crosscheck check lint serve restart-web web-log xcodeproj \
-        build-sim sim screenshot demo-mac demo-publish demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg mac-release signing-probe release clean
+        build-sim sim screenshot demo-mac demo-publish demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg mac-release guide signing-probe release clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -214,6 +214,8 @@ mac: ## Run the Mac app (Debug) on a COPY of your projects (PROJECT="name" optio
 	PROJ_DEBUG_ROOT=$$data/Projects PROJ_DEBUG_OPEN="$(PROJECT)" $(MAC_DD)/Build/Products/Debug/Proj.app/Contents/MacOS/Proj >/dev/null 2>&1 & \
 	echo "running the Mac app with a copy of your projects (in its sandbox container)"
 
+guide: ## Build the user guide PDF from docs/user-guide/user-guide.md (NAME="Other" for another product name)
+	$(VENV)/bin/python docs/user-guide/build.py $(if $(NAME),--name "$(NAME)")
 release: ## Checks, archive and upload to TestFlight (paid team only; see ios/README.md)
 	sh $(IOS)/release.sh
 

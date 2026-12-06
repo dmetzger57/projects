@@ -8,6 +8,8 @@ The file format is defined in [SPEC.md](SPEC.md); the files are the source of tr
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-lightgrey.svg)
 ![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-lightgrey.svg)
 
+**New to Proj?** Read the [User Guide](docs/user-guide/user-guide.md) ([PDF](docs/user-guide/Projbook-User-Guide.pdf)): installing, setting up, key concepts and everyday use.
+
 ## ▶ Demo videos
 
 Short guided tours of every front end, recorded on a fictional demo workspace. Click a picture to watch
