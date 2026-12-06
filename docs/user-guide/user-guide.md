@@ -306,6 +306,11 @@ When the project is done, open its **Actions** menu and choose **Close Project**
 folder and out of your everyday view (choose **Show: Closed** on the Overview to see it). To pick it up
 again, open it and choose **Reopen**.
 
+To get rid of a project altogether, for example one made by mistake, choose **Actions › Delete Project…**,
+or touch and hold (on a Mac, right-click) the project in the list. Projbook asks first, then moves the
+project's folder to the Trash on a Mac, or to **Recently Deleted** in the Files app on iPhone and iPad, so you
+can still get it back. Its tasks leave Today and Week; tasks you archived from it stay in the Archive.
+
 ## Planning your day and week
 
 Projects hold everything; **Today** and **Week** hold only what you've decided to do now.
@@ -327,7 +332,7 @@ directly or copy them from a project (swipe right › **Week**).
 
 - **Pin** what matters most (swipe right › **Pin**, or touch and hold › **Pin to Top**).
 - **Sort** the rest by project or by name.
-- Finished tasks drop off on their own, as do tasks that are archived, deleted or belong to a closed
+- Finished tasks drop off on their own, as do tasks that are archived, deleted or belong to a closed or deleted
   project.
 
 ### Open Tasks

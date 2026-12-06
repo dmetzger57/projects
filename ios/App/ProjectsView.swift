@@ -14,6 +14,7 @@ struct ProjectsView: View {
     @State private var showNewArea = false
     @State private var newAreaName = ""
     @State private var showReorderAreas = false
+    @State private var deleting: Project?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #else
@@ -59,6 +60,17 @@ struct ProjectsView: View {
     }
 
     var body: some View {
+        layout
+            .deleteProjectDialog($deleting)
+            .onChange(of: model.deletedFolder) { _, f in       // deleted here or from its page: leave it
+                guard let f else { return }
+                if selected == f { selected = nil }
+                path.removeAll { $0 == f }
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
         if sizeClass == .regular {
             #if os(macOS)
             // The Mac window already has a sidebar (Today, Projects, …). A NavigationSplitView nested
@@ -222,6 +234,7 @@ struct ProjectsView: View {
                             .disabled(i == items.count - 1)
                     }
                 }
+                Section { DeleteProjectButton(project: p, deleting: $deleting) }
             }
     }
 
@@ -304,6 +317,44 @@ struct ProjectsView: View {
 /// Drag areas into order (the same order as the web overview).
 /// Menu items for a closed project: one tap back into its own area, or pick another one.
 /// Used in the Projects list, the overview tiles and the project's Actions menu.
+/// "Delete “Roof”?" for a project picked from a menu. The folder goes to the Trash, so it can be put back.
+struct DeleteProjectDialog: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var project: Project?
+    var deleted: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Delete “\(project?.title ?? "")”?",
+                                   isPresented: Binding(get: { project != nil }, set: { if !$0 { project = nil } }),
+                                   titleVisibility: .visible, presenting: project) { p in
+            Button("Delete Project", role: .destructive) {
+                Task { if await model.deleteProject(p) { deleted() } }
+            }
+        } message: { _ in
+            #if os(macOS)
+            Text("Its folder moves to the Trash, where you can put it back. Its tasks leave Today and Week; archived tasks stay in the Archive.")
+            #else
+            Text("Its folder moves to Recently Deleted in the Files app, where you can recover it. Its tasks leave Today and Week; archived tasks stay in the Archive.")
+            #endif
+        }
+    }
+}
+
+extension View {
+    func deleteProjectDialog(_ project: Binding<Project?>, deleted: @escaping () -> Void = {}) -> some View {
+        modifier(DeleteProjectDialog(project: project, deleted: deleted))
+    }
+}
+
+/// The "Delete Project…" menu item (the dialog asks first).
+struct DeleteProjectButton: View {
+    let project: Project
+    @Binding var deleting: Project?
+    var body: some View {
+        Button(role: .destructive) { deleting = project } label: { Label("Delete Project…", systemImage: "trash") }
+    }
+}
+
 struct ReopenMenu: View {
     @Environment(AppModel.self) private var model
     let project: Project

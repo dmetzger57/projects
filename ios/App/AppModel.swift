@@ -28,6 +28,8 @@ final class AppModel {
     /// The iCloud sync on open, while it fetches newer versions (nil otherwise).
     var syncStatus: SyncStatus?
     var errorMessage: String?
+    /// The project last deleted here: lists showing it go back to the overview.
+    private(set) var deletedFolder: String?
 
     private static let projectsKey = "projectsBookmark"
     private static let receiptsKey = "receiptsBookmark"
@@ -262,6 +264,14 @@ final class AppModel {
             errorMessage = e.localizedDescription
             return nil
         }
+    }
+
+    /// Moves a project's folder to the Trash (see Ops.deleteProject). True when it worked.
+    @discardableResult
+    func deleteProject(_ p: Project) async -> Bool {
+        guard await perform({ try Ops.deleteProject($0, p) }) != nil else { return false }
+        deletedFolder = p.folderName
+        return true
     }
 
     /// Downloads an iCloud file and hands Quick Look a local copy of its bytes.

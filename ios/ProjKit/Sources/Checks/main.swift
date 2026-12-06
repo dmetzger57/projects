@@ -1114,5 +1114,35 @@ test("schedule: deliver into Today and Week, remove (same steps as tests/test_sc
     eq(try Ops.deliverScheduled(ws, today: "2026-12-09"), 0)
 }
 
+test("deleting a project") {      // same steps as tests/test_ops.py test_delete_project
+    let ws = try tempWorkspace()
+    let trash = ws.root.deletingLastPathComponent().appendingPathComponent("Trash")
+    try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+    let binIt: (URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent)) }
+    func at(_ q: Project, _ text: String) -> Int { ws.load(q.url).tasks.first { $0.text == text }!.index }
+    let p = try Ops.newProject(ws, title: "Roof", area: "House")
+    try Ops.newProject(ws, title: "Fence", area: "House")
+    for t in ["Get quotes", "Hire roofer"] { try Ops.addTask(ws, ws.load(p.url), t) }
+    _ = try Ops.copyToToday(ws, ws.load(p.url), index: at(p, "Get quotes"))      // goes on the Week list too
+    try Ops.addTask(ws, try Ops.ensureToday(ws), "Call bank")
+    try Ops.moveProject(ws, ws.load(p.url), to: 0)                               // a manual order naming it
+    try Ops.archiveTask(ws, ws.load(p.url), index: at(p, "Hire roofer"))
+    try Ops.deleteProject(ws, ws.load(p.url), trash: binIt)
+    check(!FileManager.default.fileExists(atPath: p.url.path), "folder gone")
+    check(FileManager.default.fileExists(atPath: trash.appendingPathComponent("Roof/README.md").path), "in the Trash")
+    eq(ws.today()!.tasks.map(\.text), ["Call bank"])
+    eq(ws.week()!.tasks.map(\.text), ["Call bank"])
+    eq(ws.overview().order.flatMap(\.names).map { $0.lowercased() }, ["fence"])
+    eq(ws.archive()!.tasks.map(\.text), ["Hire roofer"])                          // history stays
+    let c = try Ops.close(ws, try Ops.newProject(ws, title: "Shed", area: "House"))   // closed ones can go too
+    try Ops.deleteProject(ws, c, trash: binIt)
+    check(!FileManager.default.fileExists(atPath: c.url.path) && FileManager.default.fileExists(atPath: trash.appendingPathComponent("Shed").path), "closed project deleted")
+    for q in [ws.today()!, ws.template()!] {                                     // only projects
+        var threw = false
+        do { try Ops.deleteProject(ws, q, trash: binIt) } catch { threw = true }
+        check(threw, "refused: \(q.folderName)")
+    }
+}
+
 print("\n\(passed) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

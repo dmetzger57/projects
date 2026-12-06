@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -381,3 +382,12 @@ def test_photos_upload_view_note_delete(client, ws):
     assert not (proj(ws).dir / ph["path"]).exists()
     bad = {"image": ("x.pdf", b"%PDF", "application/pdf")}
     assert client.post("/p/Roof%20Repair/photos", files=bad, headers=HX).status_code == 400
+
+
+def test_delete_project(client, ws, tmp_path, monkeypatch):
+    trashed = []
+    monkeypatch.setattr(ops, "move_to_trash", lambda d: (trashed.append(d.name), d.rename(tmp_path / d.name)))
+    assert re.search(r'hx-post="[^"]*/delete"[^>]*hx-confirm="Delete', client.get("/p/Roof%20Repair").text)
+    r = client.post("/p/Roof%20Repair/delete", headers=HX)
+    assert r.status_code == 204 and r.headers["HX-Redirect"] == "/"
+    assert trashed == ["Roof Repair"] and ws.find("Roof Repair") == []

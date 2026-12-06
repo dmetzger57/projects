@@ -140,7 +140,7 @@ Rules:
     Tasks can also be copied onto the Week list directly from a project or added to it directly (with an id).
     A task is on the list at most once.
   - A task leaves the Week list when it's done (ticked anywhere), when its original is deleted from or
-    archived out of its project, or when its project is closed. Writers prune on those operations and again
+    archived out of its project, or when its project is closed or deleted. Writers prune on those operations and again
     whenever the list is shown, so changes made by hand are caught too. Removing a task from Today doesn't
     touch Week.
   - Pinned tasks: `pinned:` in the front matter lists their link ids, always double-quoted, in the same order
@@ -257,6 +257,14 @@ CLI: `proj receipt import`). It is saved as `$PROJ_RECEIPTS/<year>/YYYY-MM-DD <d
 (`.pdf` for scans, `.jpg` from the apps; the description defaults to the vendor, else `Receipt`), and an
 existing file of that name is never overwritten. Receipt files carry the Finder tag `receipt`
 (the iPhone app cannot set tags; `proj lint` reports untagged receipts as L013 and `--fix` adds the tag).
+
+## Deleting a project
+
+Deleting moves the project's folder, open or closed, to the Trash (macOS) or Recently Deleted (the Files app on
+iPhone and iPad), never erasing it, so it can be put back. Writers then take the Today and Week copies of its
+tasks off those lists (by link id), and drop its name from the manual project order in `0 - Overview.md`.
+Archived tasks stay in `0 - Archive` with their "from" project name. Only projects can be deleted: not Today,
+Week, the Archive, the Template or an area.
 
 ## Naming
 

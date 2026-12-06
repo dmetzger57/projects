@@ -146,6 +146,7 @@ proj expand House | --all
 proj rename web "Web-Check Service"
 proj close roof            # → 2 - Closed, area kept
 proj reopen roof [-a AREA]
+proj delete roof [-y]      # folder → the Trash; its tasks leave Today and Week (asks first unless -y)
 proj idea ls|add|rm|promote <idea> -a House
 proj open photo            # Finder
 proj edit photo            # $EDITOR

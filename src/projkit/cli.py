@@ -329,6 +329,18 @@ def reopen(project: str, area: Optional[str] = typer.Option(None, "--area", "-a"
     console.print(f"[green]reopened[/] → {p.dir}")
 
 
+@app.command()
+def delete(project: str, yes: bool = typer.Option(False, "--yes", "-y", help="don't ask first"),
+           root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Delete a project: its folder goes to the Trash; its tasks leave Today and Week."""
+    ws = _ws(root, receipts)
+    p = _pick(ws, project)
+    if not yes and not typer.confirm(f"Move '{p.title}' ({p.dir}) to the Trash?"):
+        raise typer.Exit(1)
+    _run(ops.delete_project, ws, p)
+    console.print(f"[red]deleted[/] {p.title} (in the Trash)", highlight=False)
+
+
 goal_app = typer.Typer(no_args_is_help=True, help="Manage goals (refer to a goal by number or text).")
 app.add_typer(goal_app, name="goal")
 

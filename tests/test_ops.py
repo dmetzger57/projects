@@ -218,3 +218,30 @@ def test_backlog_and_blocked_statuses(ws):
     assert not [i for i in lint_workspace(ws) if i.code == "L009"]
     with pytest.raises(ops.OpError):
         ops.set_status(p, "stuck")
+
+
+def test_delete_project(ws, tmp_path):
+    # same steps as "deleting a project" in ios/ProjKit/Sources/Checks/main.swift
+    trash = tmp_path / "Trash"
+    trash.mkdir()
+    bin_it = lambda d: d.rename(trash / d.name)
+    p = ops.new_project(ws, "Roof", "House")
+    ops.new_project(ws, "Fence", "House")
+    for t in ("Get quotes", "Hire roofer"):
+        ops.add_task(p, t)
+    ops.copy_to_today(ws, Project.load(p.dir), "Get quotes")       # goes on the Week list too
+    ops.add_task(ops.ensure_today(ws), "Call bank", ws)
+    ops.move_project(ws, ws.find("Roof")[0], to=1)                  # a manual order naming it
+    ops.archive_task(ws, Project.load(p.dir), "Hire roofer")
+    ops.delete_project(ws, Project.load(p.dir), trash=bin_it)
+    assert not p.dir.exists() and (trash / "Roof" / "README.md").is_file()
+    assert [t["text"] for t in ws.today().tasks] == ["Call bank"]
+    assert [t["text"] for t in ws.week().tasks] == ["Call bank"]
+    assert [n.lower() for names in ops.overview(ws).order.values() for n in names] == ["fence"]
+    assert [t["text"] for t in ws.archive().tasks] == ["Hire roofer"]   # history stays
+    c = ops.close(ws, ops.new_project(ws, "Shed", "House"))           # closed ones can go too
+    ops.delete_project(ws, c, trash=bin_it)
+    assert not c.dir.exists() and (trash / "Shed").is_dir()
+    for q in (ws.today(), ws.template()):                             # only projects
+        with pytest.raises(ops.OpError):
+            ops.delete_project(ws, q, trash=bin_it)

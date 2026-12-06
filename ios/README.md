@@ -39,7 +39,8 @@ for notes shown under the task, tap a note to edit it, long-press it to delete),
 to edit the note or delete; long-press a task › Take Photo / Choose Photo for the task's own photos), editing
 Description, **Project Files** links to files in iCloud Drive › Documents or to URLs (browse or
 type a path, friendly names, Show Paths, tap to open), links, and receipts (scan with the camera, choose from Photos, or pick a file,
-preview, detach), rename, close and reopen · **Ideas:** add, delete, make into a project ·
+preview, detach), rename, close and reopen, delete (Actions › Delete Project…, or long-press or right-click a project
+in the list or on the overview: the folder goes to the Trash or Recently Deleted) · **Ideas:** add, delete, make into a project ·
 pull to refresh; reloads when you return to the app.
 
 **iCloud sync:** there's no way for an app to make iCloud Drive sync on demand, so Proj does the closest

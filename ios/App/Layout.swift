@@ -39,6 +39,7 @@ struct ProjectGridView: View {
     let groups: [(area: String, items: [Project])]
     let summary: [Project]
     let select: (String) -> Void
+    @State private var deleting: Project?
 
     private let columns = [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 14, alignment: .top)]
 
@@ -56,6 +57,7 @@ struct ProjectGridView: View {
             .frame(maxWidth: 1400)
             .frame(maxWidth: .infinity)
         }
+        .deleteProjectDialog($deleting)
         .background(Color.groupedBackground)
         .navigationTitle("Overview")
         .toolbar { ToolbarItem(placement: .primaryAction) { CollapseAllButton(shown: groups.map(\.area)) } }
@@ -124,6 +126,7 @@ struct ProjectGridView: View {
                 Button { move(p, after: items[items.count - 1]) } label: { Label("Move to Bottom", systemImage: "arrow.down.to.line") }
                     .disabled(i == items.count - 1)
             }
+            Section { DeleteProjectButton(project: p, deleting: $deleting) }
         }
     }
 

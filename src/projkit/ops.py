@@ -229,6 +229,48 @@ def reopen(ws: Workspace, p: Project, area: str | None = None) -> Project:
     return Project.load(dst)
 
 
+def move_to_trash(path: Path) -> None:
+    """Moves a file or folder to the Trash (iCloud Drive's Recently Deleted for iCloud folders)."""
+    tool = Path("/usr/bin/trash")                    # macOS 14+: the Finder's own trashing, Put Back included
+    if tool.exists():
+        r = subprocess.run([str(tool), str(path)], capture_output=True, text=True)
+        if r.returncode != 0 or path.exists():
+            raise OpError(f"couldn't move '{path.name}' to the Trash: {(r.stderr or r.stdout).strip() or 'unknown error'}")
+        return
+    trash = Path.home() / ".Trash"
+    if not trash.is_dir():
+        raise OpError("there is no Trash on this computer; delete the folder by hand")
+    dst = trash / path.name
+    n = 2
+    while dst.exists():
+        dst = trash / f"{path.name} {n}"
+        n += 1
+    shutil.move(str(path), dst)
+
+
+def delete_project(ws: Workspace, p: Project, trash=None) -> None:
+    """Moves a project's folder to the Trash (open or closed), takes its tasks' copies off Today and Week and
+    drops it from the overview's manual order. Archived tasks keep their history. Mirrors Ops.deleteProject."""
+    if p.dir.resolve() not in {q.dir.resolve() for q in ws.projects()}:
+        raise OpError("only projects can be deleted")       # not Today, Week, the Archive, the Template, an area…
+    ids = set() if p.legacy or p.parse_error else {t["id"] for t in p.tasks if t["id"]}
+    (trash or move_to_trash)(p.dir)
+    _drop_from_today(ws, ids)
+    _drop_from_week(ws, ids)
+    forget_in_overview(ws, p.dir.name)
+
+
+def forget_in_overview(ws: Workspace, name: str) -> None:
+    """Takes a deleted project out of the overview's manual order."""
+    if not overview_path(ws).exists():
+        return
+    ov = overview(ws)
+    order = {a: [n for n in names if n.lower() != name.lower()] for a, names in ov.order.items()}
+    if order != ov.order:
+        ov.order = {a: names for a, names in order.items() if names}
+        _write_overview(ws, ov)
+
+
 # ---- notes -----------------------------------------------------------------
 def add_note(p: Project, text: str, date: dt.date | None = None, save: bool = True) -> None:
     """Append `- text` under `### date` in `## Notes` (creating either if needed)."""

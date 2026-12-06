@@ -16,6 +16,8 @@ public protocol FileSystem: Sendable {
     func move(_ src: URL, to dst: URL) throws
     func copy(_ src: URL, to dst: URL) throws
     func removeItem(_ url: URL) throws
+    /// Moves to the Trash (the Mac's Trash; Recently Deleted in the Files app and iCloud Drive).
+    func trashItem(_ url: URL) throws
 }
 
 public struct CoordinatedFileSystem: FileSystem {
@@ -125,5 +127,9 @@ public struct CoordinatedFileSystem: FileSystem {
 
     public func removeItem(_ url: URL) throws {
         try coordinate(write: url, options: .forDeleting) { try fm.removeItem(at: $0) }
+    }
+
+    public func trashItem(_ url: URL) throws {
+        try coordinate(write: url, options: .forDeleting) { try fm.trashItem(at: $0, resultingItemURL: nil) }
     }
 }

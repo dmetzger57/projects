@@ -93,6 +93,8 @@ struct ProjectDetailView: View {
     @State private var renaming = false
     @State private var renameText = ""
     @State private var confirmClose = false
+    @State private var deleting: Project?
+    @Environment(\.dismiss) private var dismiss
     @State private var confirmClearDone = false
     @AppStorage("showArchivedTasks") private var showArchived = false
     @State private var archiveProject: String?            // Archive filters: nil = all projects
@@ -346,6 +348,7 @@ struct ProjectDetailView: View {
         } message: {
             Text("It moves to “2 - Closed” and keeps its area so it can be reopened.")
         }
+        .deleteProjectDialog($deleting) { dismiss() }      // pushed from a list: back to it
     }
 
     // MARK: shared by the project and Today layouts
@@ -668,6 +671,8 @@ struct ProjectDetailView: View {
                 Button(role: .destructive) { confirmClose = true } label: { Label("Close Project", systemImage: "archivebox") }
                     .disabled(p.isLegacy)
             }
+            Divider()
+            DeleteProjectButton(project: p, deleting: $deleting)
         } label: {
             Label("Actions", systemImage: "ellipsis.circle")
         }

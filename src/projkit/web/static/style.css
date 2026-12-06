@@ -90,6 +90,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px; }
 .btn:hover { background: var(--surface-2); text-decoration: none; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.05); }
+.btn.danger { color: var(--err); }
+.btn.danger:hover { background: var(--err); color: #fff; border-color: transparent; }
 .btn.small { font-size: 12.5px; padding: 3px 9px; }
 .btn:disabled { opacity: .5; cursor: default; }
 input, select, textarea {

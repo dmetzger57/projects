@@ -216,6 +216,16 @@ extension Ops {
         try writeOverview(ws, ov)
     }
 
+    /// Takes a deleted project out of the overview's manual order. Mirrors forget_in_overview.
+    static func forgetInOverview(_ ws: Workspace, _ name: String) throws {
+        guard ws.fs.exists(ws.overviewURL) else { return }
+        var ov = ws.overview()
+        let order = ov.order.map { (area: $0.area, names: $0.names.filter { $0.lowercased() != name.lowercased() }) }
+        guard order.map(\.names) != ov.order.map(\.names) else { return }
+        ov.order = order.filter { !$0.names.isEmpty }
+        try writeOverview(ws, ov)
+    }
+
     /// After a project rename, keeps its place.
     static func retargetOverview(_ ws: Workspace, from old: String, to new: String) throws {
         guard ws.fs.exists(ws.overviewURL) else { return }

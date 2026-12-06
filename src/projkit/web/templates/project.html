@@ -30,6 +30,8 @@
     {% endif %}
     <button class="btn" hx-post="{{ url }}/rename" hx-prompt="New name for this project" hx-vals='js:{title: event.detail.prompt}'
             {% if p.legacy %}disabled{% endif %}>Rename</button>
+    <button class="btn danger" hx-post="{{ url }}/delete"
+            hx-confirm="Delete '{{ p.title }}'? Its folder moves to the Trash, and its tasks leave Today and Week.">Delete</button>
     <button class="btn" hx-post="{{ url }}/reveal" hx-swap="none" title="Reveal in Finder">Finder</button>
   </div>
 </div>

@@ -211,6 +211,21 @@ public enum Ops {
         return ws.load(dst)
     }
 
+    /// Moves a project's folder to the Trash (open or closed), takes its tasks' copies off Today and Week and
+    /// drops it from the overview's manual order. Archived tasks keep their history.
+    /// Mirrors projkit/ops.py delete_project; `trash` stands in for the Trash in tests.
+    public static func deleteProject(_ ws: Workspace, _ p: Project, trash: ((URL) throws -> Void)? = nil) throws {
+        let dir = p.url.standardizedFileURL
+        guard ws.projectDirs().contains(where: { $0.standardizedFileURL == dir }) else {
+            throw OpError("only projects can be deleted")     // not Today, Week, the Archive, the Template, an area…
+        }
+        let ids = Set(p.tasks.compactMap(\.linkID))
+        try (trash ?? ws.fs.trashItem)(p.url)
+        try dropFromToday(ws, ids: ids)
+        try dropFromWeek(ws, ids: ids)
+        try forgetInOverview(ws, p.folderName)
+    }
+
     // MARK: notes / sections
 
     public static func addNote(_ ws: Workspace, _ p: Project, _ text: String, date: String = ISODate.string()) throws {

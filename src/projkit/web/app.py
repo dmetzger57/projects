@@ -892,6 +892,11 @@ def create_app(ws: Workspace) -> FastAPI:
         p = ops.reopen(ws, get_project(key), area or None)
         return _refresh() if stay else redirect(purl(p))      # stay: reopened from a tile on the overview
 
+    @app.post("/p/{key}/delete")
+    def delete(key: str):
+        ops.delete_project(ws, get_project(key))
+        return redirect("/")
+
     @app.post("/p/{key}/rename")
     def rename(key: str, title: str = Form(...)):
         return redirect(purl(ops.rename(ws, get_project(key), title)))
