@@ -78,7 +78,17 @@ for Project Files and Documents › Receipts). It remembers them.
   Proj in /Applications. Without a Developer ID Installer certificate (paid program) it is unsigned and the
   app isn't notarized: it installs normally on this Mac; on another Mac, open the package and the app with
   Control-click › Open (or approve them in System Settings › Privacy & Security). With that certificate in
-  your keychain, the package is signed automatically.
+  your keychain, the package is signed automatically. To give the app to other Macs, use `make mac-release`.
+- `make mac-release`: the same package, but the app is signed with **Developer ID** and the package is
+  **notarized** by Apple and stapled. It installs on any Mac (macOS 15+) with no warnings; send the
+  `.pkg` by any route (AirDrop, Messages, a download link). One-time setup (paid program):
+  1. Xcode → Settings → Accounts → your team → **Manage Certificates** → **+** →
+     **Developer ID Application**, then **+** → **Developer ID Installer**.
+  2. Create an app-specific password at [account.apple.com](https://account.apple.com) → Sign-In and
+     Security → App-Specific Passwords, then save it for the notary service:
+     `xcrun notarytool store-credentials proj-notary --apple-id <your Apple ID> --team-id <team id>`.
+
+  The script checks both before building, and prints Apple's log if notarization is rejected.
 - `make mac PROJECT="Test project"`: Debug build on a copy of your projects, kept in the app's sandbox
   container (`~/Library/Containers/com.dmetzger57.proj/Data/tmp/ProjTest`).
 

@@ -38,7 +38,7 @@ AGENT     := gui/$(shell id -u)/com.dmetzger57.proj-serve
 WEB_URL   := http://127.0.0.1:8765/
 
 .PHONY: help version setup test checks crosscheck check lint serve restart-web web-log xcodeproj \
-        build-sim sim screenshot demo-mac demo-publish demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg signing-probe release clean
+        build-sim sim screenshot demo-mac demo-publish demo-iphone demo-ipad demo-web install install-iphone install-ipad install-mac build-mac mac pkg mac-release signing-probe release clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -203,6 +203,8 @@ install-mac: build-mac ## Build the Mac app, put it in /Applications (MAC_DEST=â
 
 pkg: build-mac ## Build an installer package for the Mac app: dist/Proj-<version>.pkg
 	sh $(IOS)/Mac/make_pkg.sh $(MAC_APP)
+mac-release: signing-probe ## Notarized Mac installer for other Macs: dist/Proj-<version>.pkg (paid team; see ios/README.md)
+	BUILD_NUMBER=$(BUILD_NO) sh $(IOS)/Mac/release_mac.sh
 
 mac: ## Run the Mac app (Debug) on a COPY of your projects (PROJECT="name" optional)
 	xcodebuild -project $(XCPROJ) -scheme Proj -configuration Debug -destination 'platform=macOS' \
