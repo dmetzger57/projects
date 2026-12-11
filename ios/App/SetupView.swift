@@ -38,6 +38,7 @@ struct SetupView: View {
                 } footer: {
                     Text(receiptsInside
                          ? "Receipts are saved in “\(internalReceiptsDirName)” inside this folder."
+                         : model.receiptsFromDocuments ? "Receipts are saved in Documents › Receipts."
                          : "Choose a separate Receipts folder in Settings after setup.")
                 }
 
@@ -59,6 +60,7 @@ struct SetupView: View {
                 }
             }
             .navigationTitle("Set Up Projects")
+            .onAppear { receiptsInside = !model.receiptsFromDocuments }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
                 if case let .success(url) = result { Task { await model.setProjectsFolder(url) } }
             }

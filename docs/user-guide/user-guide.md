@@ -201,13 +201,15 @@ The installer is signed and notarized by Apple, so it opens without security war
 
 ## Setting up your projects folder
 
-The first time you open Projbook, it asks for your projects folder.
+The first time you open Projbook, it asks you to allow access to your Documents folder. Your projects
+live in **Documents › Projects**, receipts in **Documents › Receipts**, and the files you link to projects
+are in Documents too, so this one step covers all of them.
 
 ### Starting fresh
 
-1. Tap **Choose Projects Folder** (on the Mac, click it).
-2. In the folder picker, go to **iCloud Drive**. A good place is **iCloud Drive › Documents**. Create a new
-   folder named **Projects** with the new-folder button, open it, and tap **Open**.
+1. Tap **Allow Access to Your Documents Folder** (on the Mac, click it).
+2. In the folder picker, choose **iCloud Drive › Documents** and tap **Open**. If there's no **Projects**
+   folder in it yet, Projbook creates one.
 3. Projbook sees that the folder is empty and shows **Set Up Projects**:
     - **Areas:** start with *Home*, *Personal* and *Work*, or change them. Swipe to remove one, type in
       **Add an area** to add your own. You can add more later.
@@ -218,24 +220,36 @@ The first time you open Projbook, it asks for your projects folder.
 
 ### Using an existing folder
 
-If you already have a projects folder (set up on another device, or shared with you by someone else),
-simply choose it. Projbook recognizes it and opens it straight away.
+If your projects are already in **Documents › Projects** (set up on another device), allow access to
+Documents as above: Projbook finds them and opens them straight away.
+
+If your projects folder is somewhere else, such as a folder shared with you by someone else, tap
+**Use a Shared or Different Projects Folder** instead and choose it. Projbook then reminds you to allow
+access to your Documents folder in Settings, so the files your own projects link to can open; tap
+**Not Now** to put that off.
 
 ### Using more than one device
 
-Install Projbook on each device and choose **the same projects folder** on each. iCloud Drive keeps them in
+Install Projbook on each device and allow access to Documents (or choose **the same projects folder**) on each. iCloud Drive keeps them in
 sync: a change on one device appears on the others a moment later.
 
-### Mac settings
+The projects folder doesn't have to be in iCloud Drive: any storage that appears in the Files app or the
+Finder (Google Drive, Dropbox, OneDrive, Proton Drive, or a folder kept only on the device) can hold it. The
+technical note *Where Your Projects Live* explains the choices, including sharing a folder with family and
+keeping projects private on one device.
 
-The Mac app can only open folders you've given it access to. Open **Proj › Settings** (⌘,) and check
-the **Folders** section:
+### Folder settings
 
-| Setting | Choose |
+The app can only open folders you've given it access to. On the Mac open **Proj › Settings** (⌘,) and
+check the **Folders** section. It normally has one line, **Access to … Documents: Allowed**. If it says
+**Allow Access to … Documents** instead, click it and choose your Documents folder.
+
+**Other Locations** (collapsed unless you use them) holds the two exceptions:
+
+| Setting | What it is |
 |---|---|
-| **Projects** | Your projects folder, e.g. iCloud Drive › Documents › Projects. |
-| **Documents (for Project Files)** | Your iCloud Drive **Documents** folder, so the app can open the files you link to projects. |
-| **Receipts** | *Inside Projects*, or the folder where you keep receipts, e.g. Documents › Receipts. |
+| **Projects** | Documents › Projects, unless you chose another folder (e.g. one shared with you). |
+| **Receipts** | Documents › Receipts if you have it, *Inside Projects*, or a folder of your own. |
 
 On iPhone and iPad, the same settings are in **Settings**, under the **More** tab.
 
@@ -406,8 +420,9 @@ Because your projects are ordinary iCloud Drive folders, you share them the way 
 1. In the **Files** app (or Finder), find your **Projects** folder.
 2. Choose **Share** › **Collaborate**, and invite the people you want. Give them permission to make changes
    if they'll be editing.
-3. Each person accepts the invitation, installs Projbook, and chooses the **shared Projects folder** as
-   their projects folder.
+3. Each person accepts the invitation, installs Projbook, taps **Use a Shared or Different Projects
+   Folder**, and chooses the **shared Projects folder**. (Their own Documents folder isn't used for
+   projects then; files linked from their Documents won't be on your devices, and the other way round.)
 
 From then on, everyone sees the same projects and changes appear for everyone.
 
@@ -428,8 +443,8 @@ current location in **Settings › Folders**.
 **"Choose the Receipts folder in Settings to add receipts."** Open **Settings**, tap **Receipts**, and choose
 **Inside Projects** or a folder of your own.
 
-**A linked file won't open on the Mac.** Check that **Settings › Documents (for Project Files)** points at
-your iCloud Drive Documents folder.
+**A linked file won't open.** Check that **Settings › Folders** says *Allowed*; if it says **Allow Access to …
+Documents**, tap it and choose your iCloud Drive Documents folder.
 
 **Backing up.** Your projects are files in iCloud Drive, so they're included in your usual backups, such as
 Time Machine on the Mac. You can also copy the Projects folder anywhere you like.

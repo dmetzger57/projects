@@ -6,10 +6,18 @@ import ProjKitCore
 /// remembered as bookmarks — no iCloud entitlement needed, so it works with a free Apple ID.
 @MainActor @Observable
 final class AppModel {
+    /// The projects folder: one chosen on its own (e.g. a folder shared with you), else Documents › Projects.
     private(set) var projectsRoot: URL?
+    /// A projects folder chosen on its own; nil means "Projects inside the Documents folder".
+    private var pickedProjectsRoot: URL?
     private var pickedReceiptsRoot: URL?
-    /// iCloud Drive › Documents — needed to open Project Files links ("Documents/…") on the phone.
+    /// Documents › Receipts, when access to Documents was allowed and that folder exists.
+    private var documentsReceiptsRoot: URL?
+    /// iCloud Drive › Documents. Allowing access to it once gives Projects and Receipts inside it, and lets
+    /// Project Files links ("Documents/…") open.
     private(set) var documentsRoot: URL?
+    /// "Not Now" on the reminder to allow access to Documents (until the app is next launched).
+    var documentsReminderDismissed = false
     /// Keep receipts in `3 - Receipts` inside the projects folder (for people without ~/Documents/Receipts).
     private(set) var receiptsInside = false
     private(set) var needsSetup = false
@@ -38,13 +46,23 @@ final class AppModel {
     private static let receiptsInsideKey = "receiptsInside"
 
     var receiptsRoot: URL? {
-        receiptsInside ? projectsRoot?.appendingPathComponent(internalReceiptsDirName) : pickedReceiptsRoot
+        receiptsInside ? projectsRoot?.appendingPathComponent(internalReceiptsDirName)
+                       : pickedReceiptsRoot ?? documentsReceiptsRoot
     }
+
+    /// The projects folder is Documents › Projects (none was chosen on its own).
+    var projectsFromDocuments: Bool { pickedProjectsRoot == nil && projectsRoot != nil }
+    /// Receipts go to Documents › Receipts (no folder was chosen on its own).
+    var receiptsFromDocuments: Bool { !receiptsInside && pickedReceiptsRoot == nil && documentsReceiptsRoot != nil }
+    /// Projects or receipts aren't simply in Documents (or aren't found): Settings shows Other Locations open.
+    var usesOtherLocations: Bool { !projectsFromDocuments || !(receiptsFromDocuments || receiptsInside) }
+    /// Documents › Receipts exists but another receipts location is in use.
+    var canUseDocumentsReceipts: Bool { documentsReceiptsRoot != nil && !receiptsFromDocuments }
 
     var workspace: Workspace? { projectsRoot.map { Workspace(root: $0, receiptsRoot: receiptsRoot) } }
 
     init() {
-        projectsRoot = Self.restore(Self.projectsKey)
+        pickedProjectsRoot = Self.restore(Self.projectsKey)
         pickedReceiptsRoot = Self.restore(Self.receiptsKey)
         documentsRoot = Self.restore(Self.documentsKey)
         if let d = documentsRoot, !Self.isDocumentsFolder(d) {
@@ -56,8 +74,9 @@ final class AppModel {
         receiptsInside = UserDefaults.standard.bool(forKey: Self.receiptsInsideKey)
         #if DEBUG
         // Simulator testing: PROJ_DEBUG_ROOT=<projects folder> skips the folder picker.
-        if let r = ProcessInfo.processInfo.environment["PROJ_DEBUG_ROOT"] { projectsRoot = URL(fileURLWithPath: r) }
+        if let r = ProcessInfo.processInfo.environment["PROJ_DEBUG_ROOT"] { pickedProjectsRoot = URL(fileURLWithPath: r) }
         #endif
+        resolveFolders()
     }
 
     // MARK: folders
@@ -91,7 +110,8 @@ final class AppModel {
 
     func setProjectsFolder(_ url: URL) async {
         do {
-            projectsRoot = try remember(url, key: Self.projectsKey)
+            pickedProjectsRoot = try remember(url, key: Self.projectsKey)
+            resolveFolders()
             await reload()
         } catch {
             errorMessage = "Couldn't remember that folder: \(error.localizedDescription)"
@@ -101,19 +121,71 @@ final class AppModel {
     /// Project Files paths start with "Documents/", so the folder must be iCloud Drive › Documents itself.
     static func isDocumentsFolder(_ url: URL) -> Bool { url.standardizedFileURL.lastPathComponent == "Documents" }
 
+    /// Allows access to the Documents folder. Without a projects folder of its own, the app then uses
+    /// Documents › Projects (created if missing: an empty one goes to setup) and Documents › Receipts.
     @discardableResult
     func setDocumentsFolder(_ url: URL) async -> Bool {
         guard Self.isDocumentsFolder(url) else {
-            errorMessage = "Choose the Documents folder itself (iCloud Drive › Documents), not “\(url.lastPathComponent)”."
+            errorMessage = "Choose your Documents folder itself (iCloud Drive › Documents), not “\(url.lastPathComponent)”."
             return false
         }
         do {
             documentsRoot = try remember(url, key: Self.documentsKey)
-            return true
         } catch {
             errorMessage = "Couldn't remember that folder: \(error.localizedDescription)"
             return false
         }
+        let projects = url.appendingPathComponent(Self.projectsDirName)
+        if pickedProjectsRoot == nil && !Self.isDirectory(projects) {
+            do {
+                try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+            } catch {
+                errorMessage = "Couldn't create Documents › Projects: \(error.localizedDescription)"
+            }
+        }
+        resolveFolders()
+        await reload()
+        return true
+    }
+
+    /// Use Documents › Receipts again instead of a folder chosen on its own or `3 - Receipts`.
+    func useDocumentsReceipts() async {
+        pickedReceiptsRoot = nil
+        UserDefaults.standard.removeObject(forKey: Self.receiptsKey)
+        setReceiptsInside(false)
+        await reload()
+    }
+
+    private static let projectsDirName = "Projects"
+    private static let receiptsDirName = "Receipts"
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        var dir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
+    }
+
+    /// Works out the folders from what was chosen: a folder chosen on its own wins over the one inside Documents.
+    private func resolveFolders() {
+        // A folder chosen on its own that is just the one inside Documents isn't a separate choice: forget it.
+        if let d = documentsRoot {
+            let same = { (a: URL, name: String) in
+                a.standardizedFileURL.resolvingSymlinksInPath().path
+                    == d.appendingPathComponent(name).standardizedFileURL.resolvingSymlinksInPath().path
+            }
+            if let p = pickedProjectsRoot, same(p, Self.projectsDirName) {
+                pickedProjectsRoot = nil
+                UserDefaults.standard.removeObject(forKey: Self.projectsKey)
+            }
+            if let r = pickedReceiptsRoot, same(r, Self.receiptsDirName) {
+                pickedReceiptsRoot = nil
+                UserDefaults.standard.removeObject(forKey: Self.receiptsKey)
+            }
+        }
+        let fromDocuments = { (name: String) in
+            self.documentsRoot.map { $0.appendingPathComponent(name) }.flatMap { Self.isDirectory($0) ? $0 : nil }
+        }
+        projectsRoot = pickedProjectsRoot ?? fromDocuments(Self.projectsDirName)
+        documentsReceiptsRoot = fromDocuments(Self.receiptsDirName)
     }
 
     // MARK: project files
@@ -311,6 +383,8 @@ final class AppModel {
     }
 
     var isConfigured: Bool { projectsRoot != nil }
+    /// Remind to allow access to Documents in Settings (set up, no access yet, not put off).
+    var showDocumentsReminder: Bool { isConfigured && !needsSetup && documentsRoot == nil && !documentsReminderDismissed }
 
     func displayArea(_ p: Project) -> String { workspace?.displayArea(p) ?? (p.area ?? "—") }
     func isClosed(_ p: Project) -> Bool { workspace?.isInClosed(p) ?? false }

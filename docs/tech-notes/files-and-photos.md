@@ -62,9 +62,10 @@ iPhone and iPad, and **Documents** in your home folder on the Mac (which is in i
 Files elsewhere, such as in Downloads, on an external drive or in another cloud service, can't be linked.
 Move them into your Documents folder first.
 
-So that Projbook can open these files, give it access to the folder once: **Settings › Documents (for
-Project Files)** on iPhone and iPad (under **More**), or **Proj › Settings › Folders** on the Mac. Choose
-the **Documents** folder itself, not a folder inside it.
+So that Projbook can open these files, it needs access to your Documents folder. You usually allow it
+when you first open Projbook; if not, a reminder points you to **Settings › Folders** (under
+**More** on iPhone and iPad, **Proj › Settings › Folders** on the Mac). Choose the **Documents** folder
+itself, not a folder inside it.
 
 > **Note:** This is a different setting from your **projects folder**. Your projects can live in any
 > storage, but linked files are always found through the Documents folder on the device you're using.
@@ -197,8 +198,8 @@ here's what they get:
   place in their Documents. If you want everyone to be able to open a document, a link to a shared web
   document (such as a Google Docs or iCloud Drive share link) is often simpler.
 
-On your own devices, links work everywhere as long as each device has its **Documents (for Project
-Files)** setting pointing at the same iCloud Drive Documents folder.
+On your own devices, links work everywhere as long as each device has allowed access to the same iCloud
+Drive Documents folder (**Settings › Folders**).
 
 ## Finding and fixing broken links
 

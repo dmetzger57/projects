@@ -61,6 +61,9 @@ struct ProjApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     @State private var tab: String = {
         #if DEBUG
         // Simulator testing: PROJ_DEBUG_TAB=week|tasks|projects|ideas|archive|settings picks the starting tab;
@@ -122,6 +125,9 @@ struct RootView: View {
             }
         }
         .animation(.default, value: model.syncStatus)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.showDocumentsReminder { documentsReminder }
+        }
         .alert("Something went wrong", isPresented: Binding(get: { model.errorMessage != nil },
                                                              set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -129,17 +135,39 @@ struct RootView: View {
             Text(model.errorMessage ?? "")
         }
     }
+
+    /// Reminds to allow access to the Documents folder in Settings (until allowed, or "Not Now" this launch).
+    private var documentsReminder: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "folder.badge.questionmark").foregroundStyle(.orange)
+            Text(DocumentsAccess.reminder).font(.callout)
+            Spacer(minLength: 0)
+            Button("Not Now") { model.documentsReminderDismissed = true }
+            Button("Open Settings") {
+                #if os(macOS)
+                openSettings()
+                #else
+                tab = "settings"
+                #endif
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.bar)
+    }
 }
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @State private var picking = false
 
+    @State private var pickingProjects = false
+
+    static let intro: LocalizedStringKey = "To get started, allow access to your Documents folder. Proj keeps your projects in **Documents › Projects** (and creates it if it's new to you), saves receipts in **Documents › Receipts**, and opens the files your projects link to."
     #if os(macOS)
-    static let intro: LocalizedStringKey = "Choose your Projects folder to get started.\nIn the panel, select **Documents › Projects** and click **Open**.\nNew to Proj? Create an empty folder (e.g. “Projects”) in the panel and choose it — Proj sets it up for you."
     static let footnote: LocalizedStringKey = "Proj edits the README.md files in place, so changes show up in `proj` and the web UI too."
     #else
-    static let intro: LocalizedStringKey = "Choose your Projects folder to get started.\nIn the picker, open **iCloud Drive › Documents › Projects** and tap **Open**.\nNew to Proj? Create an empty folder (e.g. “Projects”) in the picker and choose it — Proj sets it up for you."
     static let footnote: LocalizedStringKey = "Proj edits the README.md files in place, so changes show up in `proj` on your Mac."
     #endif
 
@@ -153,13 +181,18 @@ struct OnboardingView: View {
             Text(Self.intro)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+            Text(DocumentsAccess.howTo)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
             Button {
                 picking = true
             } label: {
-                Text("Choose Projects Folder").frame(maxWidth: 280)
+                Text(DocumentsAccess.title).frame(maxWidth: 320)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            Button("Use a Shared or Different Projects Folder…") { pickingProjects = true }
+                .buttonStyle(.borderless)
             Spacer()
             Text(Self.footnote)
                 .font(.footnote)
@@ -168,7 +201,13 @@ struct OnboardingView: View {
         }
         .padding(24)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
-            if case let .success(url) = result { Task { await model.setProjectsFolder(url) } }
+            if case let .success(url) = result { Task { await model.setDocumentsFolder(url) } }
+        }
+        // Two importers on one view don't both work; the second sits on a background view.
+        .background {
+            Color.clear.fileImporter(isPresented: $pickingProjects, allowedContentTypes: [.folder]) { result in
+                if case let .success(url) = result { Task { await model.setProjectsFolder(url) } }
+            }
         }
     }
 }

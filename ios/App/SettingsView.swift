@@ -1,12 +1,38 @@
 import SwiftUI
 import ProjKitCore
 
+/// Wording for asking to allow access to the Documents folder (Settings, onboarding, opening a file).
+@MainActor enum DocumentsAccess {
+    static let title = "Allow Access to Your Documents Folder"
+    static let button = "Allow Access"
+    #if os(macOS)
+    static let howTo: LocalizedStringKey = "In the panel, select **Documents** and click **Open**."
+    #else
+    static let howTo: LocalizedStringKey = "In the picker, select **iCloud Drive › Documents** and tap **Open**."
+    #endif
+    static func openMessage(_ name: String) -> String {
+        "“\(name)” is in your Documents folder. Allow access to your Documents folder to open it and other Project Files. You can also allow access in Settings."
+    }
+    /// The folder as people know it: their home folder's Documents on the Mac, iCloud Drive's on iPhone/iPad.
+    #if os(macOS)
+    static let place = NSUserName() + "/Documents"
+    #else
+    static let place = "iCloud Drive › Documents"
+    #endif
+    #if os(macOS)
+    static let separator = "/"
+    #else
+    static let separator = " › "
+    #endif
+    static let reminder = "Allow access to your Documents folder in Settings so Project Files and receipts open."
+}
+
 struct SettingsView: View {
     enum Target { case projects, receipts, documents }
     #if os(macOS)
-    static let foldersFooter: LocalizedStringKey = "Choose Documents › Projects and › Receipts, and your Documents folder itself so Project Files links can be opened. Proj edits the files in place; changes appear in `proj` and the web UI too."
+    static let foldersFooter: LocalizedStringKey = "Proj uses Documents › Projects and › Receipts and opens Project Files from Documents. It edits the files in place; changes appear in `proj` and the web UI too."
     #else
-    static let foldersFooter: LocalizedStringKey = "Pick iCloud Drive › Documents › Projects and › Receipts, and iCloud Drive › Documents itself so Project Files links can be opened. Proj edits the files in place; changes appear in `proj` on the Mac. To share projects with family, share the Projects folder in iCloud Drive and have them choose it here."
+    static let foldersFooter: LocalizedStringKey = "Proj uses Documents › Projects and › Receipts and opens Project Files from Documents. It edits the files in place; changes appear in `proj` on the Mac."
     #endif
     @Environment(AppModel.self) private var model
     /// Which folder the picker is choosing. Kept apart from `showPicker`: the picker clears its
@@ -14,28 +40,59 @@ struct SettingsView: View {
     @State private var pickTarget: Target?
     @State private var showPicker = false
     @State private var receiptsOptions = false
+    @State private var otherLocations = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    folderRow("Projects", model.projectsRoot, target: .projects)
-                    folderRow("Documents (for Project Files)", model.documentsRoot, target: .documents)
-                    Button { receiptsOptions = true } label: {
-                        folderLabel("Receipts", model.receiptsInside ? "Inside Projects › \(internalReceiptsDirName)"
-                                                                     : model.receiptsRoot.map(displayPath))
-                    }
-                    .confirmationDialog("Where should receipts be saved?", isPresented: $receiptsOptions, titleVisibility: .visible) {
-                        Button("Choose a Folder…") { pick(.receipts) }
-                        Button("Inside Projects (\(internalReceiptsDirName))") { Task { await model.useReceiptsInside() } }
-                    } message: {
-                        Text("On the Mac, receipts usually live in iCloud Drive › Documents › Receipts.")
+                    Button { pick(.documents) } label: {
+                        HStack {
+                            if model.documentsRoot == nil {
+                                Text("Allow Access to \(DocumentsAccess.place)")
+                                Spacer()
+                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+                            } else {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Access to \(DocumentsAccess.place)").foregroundStyle(.primary)
+                                    if model.projectsFromDocuments {
+                                        Text("Projects are stored in \(DocumentsAccess.place)\(DocumentsAccess.separator)Projects")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Label("Allowed", systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            }
+                        }
                     }
                 } header: {
                     Text("Folders")
                 } footer: {
                     Text(Self.foldersFooter)
                 }
+                Section {
+                    DisclosureGroup("Other Locations", isExpanded: $otherLocations) {
+                    folderRow("Projects", model.projectsRoot, target: .projects,
+                              note: model.projectsFromDocuments ? "in Documents" : nil)
+                    Button { receiptsOptions = true } label: {
+                        folderLabel("Receipts", model.receiptsInside ? "Inside Projects › \(internalReceiptsDirName)"
+                                    : model.receiptsRoot.map { displayPath($0) + (model.receiptsFromDocuments ? " (in Documents)" : "") })
+                    }
+                    .confirmationDialog("Where should receipts be saved?", isPresented: $receiptsOptions, titleVisibility: .visible) {
+                        if model.canUseDocumentsReceipts {
+                            Button("Documents › Receipts") { Task { await model.useDocumentsReceipts() } }
+                        }
+                        Button("Choose a Folder…") { pick(.receipts) }
+                        Button("Inside Projects (\(internalReceiptsDirName))") { Task { await model.useReceiptsInside() } }
+                    } message: {
+                        Text("On the Mac, receipts usually live in iCloud Drive › Documents › Receipts.")
+                    }
+                    }
+                } footer: {
+                    Text("Only needed when your Projects or Receipts folder isn't in Documents, such as a Projects folder shared with you.")
+                }
+                .onAppear { otherLocations = model.usesOtherLocations }
                 Section("Status") {
                     LabeledContent("Projects", value: "\(model.projects.count)")
                     LabeledContent("Ideas", value: "\(model.ideas.count)")
@@ -87,8 +144,10 @@ struct SettingsView: View {
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?" }
 
-    private func folderRow(_ label: String, _ url: URL?, target: Target) -> some View {
-        Button { pick(target) } label: { folderLabel(label, url.map(displayPath)) }
+    private func folderRow(_ label: String, _ url: URL?, target: Target, note: String? = nil) -> some View {
+        Button { pick(target) } label: {
+            folderLabel(label, url.map { displayPath($0) + (note.map { " (\($0))" } ?? "") })
+        }
     }
 
     private func pick(_ target: Target) {
@@ -96,18 +155,19 @@ struct SettingsView: View {
         showPicker = true
     }
 
-    private func folderLabel(_ label: String, _ location: String?) -> some View {
+    private func folderLabel(_ label: String, _ location: String?, missing: String = "Not chosen",
+                             action: String = "Change") -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).foregroundStyle(.primary)
-                Text(location ?? "Not chosen")
+                Text(location ?? missing)
                     .font(.caption)
                     .foregroundStyle(location == nil ? .red : .secondary)
                     .lineLimit(1)
                     .truncationMode(.head)
             }
             Spacer()
-            Text("Change").font(.callout)
+            Text(action).font(.callout)
         }
     }
 

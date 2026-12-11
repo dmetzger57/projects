@@ -209,12 +209,12 @@ struct ProjectDetailView: View {
                 if let f = pendingOpen { pendingOpen = nil; if ok { open(f) } }
             }
         }
-        .alert("Allow Access to Documents", isPresented: Binding(get: { pendingOpen != nil && !importing },
+        .alert(DocumentsAccess.title, isPresented: Binding(get: { pendingOpen != nil && !importing },
                                                                 set: { if !$0 && !importing { pendingOpen = nil } })) {
-            Button("Choose Documents Folder") { importing = true }
+            Button(DocumentsAccess.button) { importing = true }
             Button("Cancel", role: .cancel) { pendingOpen = nil }
         } message: {
-            Text("To open “\(pendingOpen?.name ?? "this file")”, choose iCloud Drive › Documents.")
+            Text(DocumentsAccess.openMessage(pendingOpen?.name ?? "This file"))
         }
     }
 
@@ -310,12 +310,12 @@ struct ProjectDetailView: View {
                     + "Pick a file in iCloud Drive › Documents."
             }
         }
-        .alert("Allow Access to Documents", isPresented: Binding(get: { pendingOpen != nil && !importing },
+        .alert(DocumentsAccess.title, isPresented: Binding(get: { pendingOpen != nil && !importing },
                                                                 set: { if !$0 && !importing { pendingOpen = nil } })) {
-            Button("Choose Documents Folder") { importingDocumentsFolder = true; importing = true }
+            Button(DocumentsAccess.button) { importingDocumentsFolder = true; importing = true }
             Button("Cancel", role: .cancel) { pendingOpen = nil }
         } message: {
-            Text("To open “\(pendingOpen?.name ?? "this file")”, choose iCloud Drive › Documents. Proj remembers it for all Project Files.")
+            Text(DocumentsAccess.openMessage(pendingOpen?.name ?? "This file"))
         }
         .sheet(item: $fileSheet) { s in fileEntrySheet(s, p) }
         .documentScanner(isPresented: $scanning) { pdf in
@@ -597,12 +597,12 @@ struct ProjectDetailView: View {
                 if let f = pendingOpen { pendingOpen = nil; if ok { open(f) } }
             }
         }
-        .alert("Allow Access to Documents", isPresented: Binding(get: { pendingOpen != nil && !importing },
+        .alert(DocumentsAccess.title, isPresented: Binding(get: { pendingOpen != nil && !importing },
                                                                 set: { if !$0 && !importing { pendingOpen = nil } })) {
-            Button("Choose Documents Folder") { importing = true }
+            Button(DocumentsAccess.button) { importing = true }
             Button("Cancel", role: .cancel) { pendingOpen = nil }
         } message: {
-            Text("To open “\(pendingOpen?.name ?? "this file")”, choose iCloud Drive › Documents.")
+            Text(DocumentsAccess.openMessage(pendingOpen?.name ?? "This file"))
         }
     }
 
@@ -1337,7 +1337,7 @@ struct ProjectDetailView: View {
                 Button {
                     guard let url = model.receiptURL(for: r) else {
                         model.errorMessage = r.path.hasPrefix("Documents/")
-                            ? "Choose iCloud Drive › Documents in Settings to view \(r.fileName)."
+                            ? "Allow access to your Documents folder in Settings to view \(r.fileName)."
                             : "Choose the Receipts folder in Settings to view receipts."
                         return
                     }

@@ -74,11 +74,13 @@ ticked off on your Mac a moment later. Add a photo on your iPad and it's there o
 
 ### How to set it up
 
-1. On your first device, open Projbook and tap **Choose Projects Folder**.
-2. Go to your cloud storage (for example *iCloud Drive* or *Google Drive*), create a folder named
-   **Projects**, open it and tap **Open**. Projbook offers to set it up with starter areas.
-3. On each of your other devices, install Projbook, tap **Choose Projects Folder**, and pick **the same
-   Projects folder**. Projbook recognizes it and opens it straight away.
+1. On your first device, open Projbook. For iCloud Drive › Documents › Projects (the usual place), tap
+   **Allow Access to Your Documents Folder** and choose **iCloud Drive › Documents**: Projbook creates
+   **Projects** in it if needed. For a folder anywhere else, tap **Use a Shared or Different Projects
+   Folder**, go to your cloud storage (for example *Google Drive*), create a folder named **Projects**,
+   open it and tap **Open**. Either way, Projbook offers to set it up with starter areas.
+2. On each of your other devices, install Projbook and do the same, picking **the same Projects folder**.
+   Projbook recognizes it and opens it straight away.
 
 On the Mac, the folder is chosen in **Proj › Settings › Folders**. On iPhone and iPad, it's in
 **More › Settings**.
@@ -113,8 +115,8 @@ same renovation plan, the same shopping list, the same trip checklist.
       and allow others to **make changes**.
     - **Google Drive, Dropbox, OneDrive, Proton Drive:** use the service's own **Share** button and give
       the others permission to **edit**.
-2. **Each person accepts the invitation,** installs Projbook, taps **Choose Projects Folder** and picks the
-   shared folder (it usually appears under *Shared* or *Shared with me* in their storage).
+2. **Each person accepts the invitation,** installs Projbook, taps **Use a Shared or Different Projects Folder**
+   and picks the shared folder (it usually appears under *Shared* or *Shared with me* in their storage).
 
 Everyone needs their own account with the same storage service, because the sharing is done by that
 service, not by Projbook.
@@ -150,7 +152,7 @@ projects then never leave that device: no company stores them and nobody else ca
 
 ### How to set it up
 
-- **iPhone or iPad:** tap **Choose Projects Folder** › **On My iPhone** (or **On My iPad**), create a
+- **iPhone or iPad:** tap **Use a Shared or Different Projects Folder** › **On My iPhone** (or **On My iPad**), create a
   folder named **Projects**, open it and tap **Open**.
 - **Mac:** choose or create a folder that isn't synced to any cloud service, for example a **Projects**
   folder directly in your home folder.

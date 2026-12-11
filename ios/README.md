@@ -71,8 +71,11 @@ tiles, project details), Settings in the app menu (⌘,), Proj › About Proj (G
 switch back to it. Project Files open in their usual app (Preview, Pages…) instead of Quick Look. There's no
 camera or document scanner; add photos with Choose Photo, and receipts with Choose from Photos or Choose File (Receipts section, or Actions › Add Receipt).
 
-It's sandboxed, so on first launch choose **Documents › Projects** (then, in Settings, your Documents folder
-for Project Files and Documents › Receipts). It remembers them.
+It's sandboxed, so on first launch it asks you to **allow access to your Documents folder**. It then uses
+Documents › Projects (created if missing) and Documents › Receipts, and opens Project Files from there; it
+remembers the access. A Projects or Receipts folder somewhere else (e.g. one shared with you) can be chosen
+instead, on the first screen or in Settings. Until Documents access is allowed, a banner reminds you to allow
+it in Settings.
 
 - `make install-mac`: Release build, signed with your Apple Development certificate, copied to
   /Applications (`MAC_DEST=~/Applications` to change) and opened. `make install` also does this.
@@ -109,8 +112,8 @@ for Project Files and Documents › Receipts). It remembers them.
 5. **Run:** choose your iPhone as the run destination (top bar) and press **⌘R**.
    The first time, the iPhone will refuse to open the app. Go to **Settings → General → VPN & Device
    Management**, trust your developer certificate, then open Proj.
-6. **In the app:** tap *Choose Projects Folder* → **iCloud Drive › Documents › Projects** → Open.
-   Then in **Settings**, choose **Receipts** → **iCloud Drive › Documents › Receipts**.
+6. **In the app:** tap *Allow Access to Your Documents Folder* → **iCloud Drive › Documents** → Open.
+   Projects and Receipts inside it are used automatically.
 
 ### Free account limits
 
