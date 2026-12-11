@@ -12,7 +12,7 @@ output: Projbook-Whats-New.pdf
 
 [TOC]
 
-This build adds three things since version 0.3.0, the last TestFlight build (6 December 2026): a way to freeze finished projects, a simpler first-time setup, and a way to copy files straight into a project.
+Version 0.4.0 adds three things since version 0.3.0, the last TestFlight build (6 December 2026): a way to freeze finished projects, a simpler first-time setup, and a way to copy files straight into a project.
 
 It is written for testers and everyday users. You don't need to know anything about how Projbook works inside. Everything here applies to the iPhone, iPad and Mac apps, and the same features also reach the web page and the command-line tool for those who use them.
 
