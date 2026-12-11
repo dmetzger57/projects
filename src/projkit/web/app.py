@@ -396,7 +396,7 @@ def create_app(ws: Workspace) -> FastAPI:
                 if tid not in src:
                     return None
                 title, q = src[tid]
-                return dict(title=title, url=purl(q) if q else "/archive")
+                return dict(title=title, url=purl(q) if q else "/archive", locked=bool(q and q.archived))
             return dict(base, task_source=[label(t["id"]) for t in p.tasks], archived=[])
         gone = [] if ws.is_archive(p) else ops.archived_tasks(ws, project=p.folder_name)
         return dict(base, task_source=[None] * len(p.tasks), archived=[dict(n=i + 1, t=t) for i, t in gone])
@@ -880,7 +880,7 @@ def create_app(ws: Workspace) -> FastAPI:
     @app.post("/p/{key}/status")
     def status_set(request: Request, key: str, status: str = Form(...)):
         p = get_project(key)
-        ops.set_status(p, status)
+        ops.set_status(p, status, ws)
         return redirect(purl(p))
 
     @app.post("/p/{key}/close")

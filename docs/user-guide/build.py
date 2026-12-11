@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Build the user guide PDF from user-guide.md.
+"""Build a PDF from one of the docs' Markdown files (the user guide by default).
 
     .venv/bin/python docs/user-guide/build.py                 # -> docs/user-guide/Projbook-User-Guide.pdf
+    .venv/bin/python docs/user-guide/build.py docs/tech-notes/storage.md   # a technical note
     .venv/bin/python docs/user-guide/build.py --name "Other"  # the same guide under another product name
-    make guide [NAME="Other"]
+    make guide [NAME="Other"]                                  # the user guide and every technical note
+
+Front matter: product, title, subtitle, and optionally kicker (a line above the title on the cover, e.g.
+"Technical Note"), requires (the cover's Requires line) and output (the PDF's file name, next to the source).
 
 The Markdown is the source (it also reads well on GitHub); this script adds a cover page, a contents page,
 print styling, running headers and page numbers, then has headless Google Chrome print it. The product name
@@ -52,6 +56,8 @@ body { margin: 0; color: var(--ink); font: 10.5pt/1.55 system-ui, -apple-system,
   padding: 1.1in 0.95in 0.6in; display: flex; flex-direction: column; justify-content: flex-end; }
 .cover img { width: 1.25in; height: 1.25in; border-radius: 0.28in; box-shadow: 0 0.08in 0.25in rgb(0 0 0 / .28);
   margin-bottom: 0.45in; }
+.cover .kicker { font-size: 11pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: #cfe9dc; margin: 0 0 8pt; }
 .cover h1 { font-size: 44pt; line-height: 1.02; letter-spacing: -0.02em; margin: 0; font-weight: 800; }
 .cover h1 span { display: block; font-weight: 400; opacity: .92; }
 .cover .sub { font-size: 14pt; line-height: 1.4; margin: 0.25in 0 0; max-width: 5.6in; color: #e3f2ea; }
@@ -88,6 +94,8 @@ th { text-align: left; background: var(--tint); color: var(--accent); font-weigh
   border-bottom: 1pt solid var(--accent); }
 td { padding: 6pt 8pt; border-bottom: 0.6pt solid var(--rule); vertical-align: top; }
 tr { break-inside: avoid; }
+table.keep { break-inside: avoid; }
+h2 + p, h3 + p { break-before: avoid; }
 td:first-child { width: 28%; }
 code { font: 9pt/1.4 "SF Mono", Menlo, monospace; background: var(--tint); padding: 0.5pt 3pt; border-radius: 3pt; }
 pre { background: #f5f7f6; border: 0.6pt solid var(--rule); border-radius: 6pt; padding: 10pt 12pt;
@@ -125,13 +133,17 @@ def render(md_text: str) -> tuple[str, str]:
     body = re.sub(r'<p><img alt="([^"]*)" src="([^"]+)"\s*/?></p>',
                   r'<figure><img src="\2" alt="\1"><figcaption>\1</figcaption></figure>', body)
     body = re.sub(r"<blockquote>\s*<p><strong>Tip:</strong>", '<blockquote class="tip"><p><strong>Tip:</strong>', body)
+    # Keep short tables (up to 8 rows) on one page rather than leaving a row or two over the page break.
+    body = re.sub(r"<table>(.*?)</table>", lambda m: m.group(0) if m.group(1).count("<tr") > 9
+                  else f'<table class="keep">{m.group(1)}</table>', body, flags=re.S)
     return body, md.toc
 
 
-def build(name: str | None, out: Path | None) -> Path:
-    src = (HERE / "user-guide.md").read_text()
-    meta, text = front_matter(src)
+def build(src_path: Path, name: str | None, out: Path | None) -> Path:
+    src_path = src_path.resolve()
+    meta, text = front_matter(src_path.read_text())
     product = meta.get("product", "Projbook")
+    old = product
     if name and name != product:
         text = re.sub(rf"\b{re.escape(product)}\b", name, text)
         product = name
@@ -143,13 +155,14 @@ def build(name: str | None, out: Path | None) -> Path:
     e = html.escape
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<base href="{HERE.as_uri()}/">
+<base href="{src_path.parent.as_uri()}/">
 <title>{e(product)} {e(title)}</title>
 <style>{CSS.replace("__PRODUCT__", product.replace('"', '')).replace("__TITLE__", title).replace("__VERSION__", version)}</style></head>
 <body>
 <section class="cover">
   <div class="band">
     {f'<img src="data:image/png;base64,{icon}" alt="">' if icon else ''}
+    {f'<p class="kicker">{e(meta["kicker"])}</p>' if meta.get("kicker") else ''}
     <h1>{e(product)}<span>{e(title)}</span></h1>
     <p class="sub">{e(meta.get("subtitle", ""))}</p>
   </div>
@@ -158,7 +171,7 @@ def build(name: str | None, out: Path | None) -> Path:
     <div class="facts">
       <b>Version</b><span>{e(version)}</span>
       <b>Updated</b><span>{dt.date.today().strftime("%B %Y")}</span>
-      <b>Requires</b><span>iOS / iPadOS 17 or later · macOS 15 or later · iCloud Drive</span>
+      <b>Requires</b><span>{e(meta.get("requires", "iOS / iPadOS 17 or later · macOS 15 or later · iCloud Drive"))}</span>
       <b>License</b><span>Free, open-source software (MIT License)</span>
     </div>
   </div>
@@ -166,7 +179,10 @@ def build(name: str | None, out: Path | None) -> Path:
 <section class="toc-page"><h2 id="contents">Contents</h2><nav class="toc">{toc_list(toc)}</nav></section>
 {body}
 </body></html>"""
-    out = out or HERE / f"{re.sub(r'[^A-Za-z0-9]+', '-', product).strip('-')}-User-Guide.pdf"
+    slug = re.sub(r'[^A-Za-z0-9]+', '-', product).strip('-')
+    default = meta["output"].replace(re.sub(r'[^A-Za-z0-9]+', '-', old).strip('-'), slug) if meta.get("output") \
+        else f"{slug}-User-Guide.pdf"
+    out = out or src_path.parent / default
     chrome = next((c for c in CHROME_CANDIDATES if c and Path(c).exists()), None)
     if not chrome:
         sys.exit("Google Chrome (or Chromium) is needed to print the PDF.")
@@ -189,7 +205,8 @@ def toc_list(toc: str) -> str:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("src", nargs="?", type=Path, default=HERE / "user-guide.md", help="Markdown source")
     ap.add_argument("--name", help="product name to use in place of the front matter's `product:`")
-    ap.add_argument("--out", type=Path, help="output PDF (default: docs/user-guide/<Name>-User-Guide.pdf)")
+    ap.add_argument("--out", type=Path, help="output PDF (default: the front matter's output, or <Name>-User-Guide.pdf, next to the source)")
     a = ap.parse_args()
-    print(f"built {build(a.name, a.out)}")
+    print(f"built {build(a.src, a.name, a.out)}")

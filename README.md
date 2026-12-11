@@ -9,6 +9,7 @@ The file format is defined in [SPEC.md](SPEC.md); the files are the source of tr
 ![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-lightgrey.svg)
 
 **New to Proj?** Read the [User Guide](docs/user-guide/user-guide.md) ([PDF](docs/user-guide/Projbook-User-Guide.pdf)): installing, setting up, key concepts and everyday use.
+For where your projects can be stored (all your devices, shared with family, or private on one device; iCloud, Google Drive, Dropbox, Proton Drive and others), see the technical note [Where Your Projects Live](docs/tech-notes/storage.md) ([PDF](docs/tech-notes/Projbook-Technical-Note-Storage.pdf)).
 
 ## ▶ Demo videos
 
@@ -135,7 +136,8 @@ proj receipt add roof ~/Documents/Receipts/2026/inv.pdf -$ 412.50 -v Lowes   # r
 proj receipt import roof ~/Desktop/IMG_0042.jpg -$ 19.99 -v "Home Depot"    # a photo: copied to Receipts/<year>/<date> Home Depot.jpg
 proj receipt import roof --from-photos -v Lowes                             # …the photo selected in the Photos app
 proj status photo blocked                # idea | backlog | active | blocked | on-hold | completed-on-hold
-                                         # (set automatically when the last open task is ticked)
+                                         # (set automatically when the last open task is ticked) | archived
+proj status photo archived               # read-only: no changes (not even delete) until another status
 proj order                               # areas in order (with open tasks), each with its projects (1 = top)
 proj order area House 1                  # move an area (web: drag the area's ⋮⋮ or ↑/↓; iPhone: area ⋯ › Move / Reorder Areas)
 proj order mv photo 1                    # move a project within its area (web: drag the tile's ⋮⋮; iPhone: drag or long-press)

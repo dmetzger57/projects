@@ -2,7 +2,7 @@
 {% block body %}
 <div class="toolbar">
   <div class="chips" role="tablist">
-    {% for s in ["open","active","blocked","on-hold","completed-on-hold","backlog","idea","closed","all"] %}
+    {% for s in ["open","active","blocked","on-hold","completed-on-hold","backlog","idea","archived","closed","all"] %}
       <a class="chip {{ 'on' if status == s }}" href="/?status={{ s }}{% if q %}&q={{ q|q }}{% endif %}">{{ {"open": "Open", "all": "All"}.get(s) or status_label(s) }}</a>
     {% endfor %}
   </div>

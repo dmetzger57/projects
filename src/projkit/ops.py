@@ -13,7 +13,7 @@ from pathlib import Path
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
-from .project import (FILE_RE, split_task_text, split_archived, split_reminder, split_scheduled, FORMAT_VERSION, ProjectError, README, STATUSES, COMPLETED_ON_HOLD, URL_SCHEME_RE, Project, file_line_indices,
+from .project import (ARCHIVED, archived_message, FILE_RE, split_task_text, split_archived, split_reminder, split_scheduled, FORMAT_VERSION, ProjectError, README, STATUSES, COMPLETED_ON_HOLD, URL_SCHEME_RE, Project, file_line_indices,
                       parse_file_line, section_bounds, task_blocks, task_file_indices, task_line_indices,
                       task_note_indices, PHOTO_DIR, parse_photo_line, photo_line_indices, task_photo_indices)
 from .workspace import ARCHIVE_DIR, BACKLOG_STEM, OVERVIEW_STEM, TODAY_DIR, WEEK_DIR, Workspace
@@ -102,6 +102,20 @@ def set_up_workspace(ws: Workspace, areas: list[str], receipts_inside: bool = Fa
             new_area(ws, a)
 
 
+def check_editable(p: Project) -> None:
+    """Archived projects are read-only until they get another status: every op that changes a project
+    checks first (its save refuses too). Mirrors ProjKit `Ops.checkEditable`."""
+    if p.archived:
+        raise OpError(archived_message(p))
+
+
+def _check_link_editable(ws: Workspace, task_id: str) -> None:
+    """A Today or Week copy can't be ticked while its original is in an archived project."""
+    for q in ws.projects():
+        if q.archived and not q.parse_error and any(t["id"] == task_id for t in q.tasks):
+            raise OpError(archived_message(q))
+
+
 def _seq(p: Project, key: str) -> CommentedSeq:
     if not isinstance(p.meta.get(key), list):
         p.meta[key] = CommentedSeq()
@@ -171,6 +185,7 @@ def _template_body(tpl: Project | None) -> str:
 
 
 def rename(ws: Workspace, p: Project, new_title: str) -> Project:
+    check_editable(p)
     new_title = _check_name(new_title)
     dst = p.dir.with_name(new_title)
     if dst.exists() and not dst.samefile(p.dir):
@@ -186,14 +201,21 @@ def rename(ws: Workspace, p: Project, new_title: str) -> Project:
     return Project.load(dst)
 
 
-def set_status(p: Project, status: str) -> None:
+def set_status(p: Project, status: str, ws: Workspace | None = None) -> None:
+    """Any status but closed (use close/reopen). The only change an archived project takes; archiving
+    one takes its tasks off the Week list (with `ws`), as closing does."""
     if status not in STATUSES or status == "closed":
         raise OpError("use close/reopen to change closed state" if status == "closed" else f"bad status {status}")
+    if status == p.status:
+        return
     p.meta["status"] = status
     p.save()
+    if ws is not None and status == ARCHIVED:
+        prune_week(ws)
 
 
 def close(ws: Workspace, p: Project) -> Project:
+    check_editable(p)
     if ws.is_in_closed(p):
         raise OpError("project is already closed")
     dst = ws.closed_dir / p.dir.name
@@ -253,6 +275,7 @@ def delete_project(ws: Workspace, p: Project, trash=None) -> None:
     drops it from the overview's manual order. Archived tasks keep their history. Mirrors Ops.deleteProject."""
     if p.dir.resolve() not in {q.dir.resolve() for q in ws.projects()}:
         raise OpError("only projects can be deleted")       # not Today, Week, the Archive, the Template, an area…
+    check_editable(p)
     ids = set() if p.legacy or p.parse_error else {t["id"] for t in p.tasks if t["id"]}
     (trash or move_to_trash)(p.dir)
     _drop_from_today(ws, ids)
@@ -609,7 +632,10 @@ def add_task(p: Project, text: str, ws: Workspace | None = None) -> None:
 def set_task(p: Project, ref: str, done: bool, ws: Workspace | None = None) -> dict:
     """Ticks or unticks a task; with `ws`, also every linked copy (Today <-> its project).
     A ticked task moves to the bottom of the list, an unticked one back above the done ones."""
+    check_editable(p)
     i = _task_index(p, ref)
+    if ws is not None and p.tasks[i]["id"]:
+        _check_link_editable(ws, p.tasks[i]["id"])
     p.body, i = body_settle_task(body_set_task(p.body, i, done), i)
     if done:
         _complete_if_all_done(p, ws)
@@ -712,7 +738,7 @@ def deliver_scheduled(ws: Workspace, today: dt.date | None = None) -> int:
     day = (today or _today()).isoformat()
     added = 0
     for p in ws.projects(include_closed=False):
-        if p.legacy or p.parse_error or p.status == "closed" or ws.is_in_closed(p):
+        if p.legacy or p.parse_error or p.status in ("closed", ARCHIVED) or ws.is_in_closed(p):
             continue
         due = [i for i, t in enumerate(p.tasks)
                if t["scheduled"] and not t["scheduled_added"] and not t["done"] and t["scheduled"] <= day]
@@ -1133,6 +1159,7 @@ def _photo_index(photos: list[dict], ref: str) -> int:
 def add_photo(p: Project, data: bytes, ext: str, note: str | None = None, task: str | None = None,
               now: dt.datetime | None = None) -> dict:
     """Saves an image into the project's Photos/ folder and adds it to the project (or to a task)."""
+    check_editable(p)
     ext = ext.lower() if ext.startswith(".") else "." + ext.lower()
     if ext not in PHOTO_EXTS:
         raise OpError(f"not a photo type Proj knows: {ext} ({', '.join(sorted(PHOTO_EXTS))})")
@@ -1352,6 +1379,7 @@ def add_receipt(ws: Workspace, p: Project, src: Path, amount: float | None = Non
                 vendor: str | None = None, date: dt.date | None = None, tag: bool = True) -> dict:
     """Reference a receipt by path. The file is the single source of truth: it is never
     copied or moved, only referenced where it is (and given the Finder tag 'receipt')."""
+    check_editable(p)
     src = src.expanduser().absolute()
     if not src.is_file():
         raise OpError(f"not a file: {src}")
@@ -1382,6 +1410,7 @@ def save_receipt(ws: Workspace, p: Project, data: bytes, ext: str, description: 
     """Saves a new receipt that has no other original (a photo from Photos, a scan) as
     <receipts>/<year>/<date> <description>.<ext> and references it. Existing files are never
     copied: use add_receipt for those. Same as Ops.addReceipt(data:) (ios/ProjKit)."""
+    check_editable(p)
     if not data:
         raise OpError("the receipt is empty")
     date = date or _today()
@@ -1476,7 +1505,7 @@ def promote_idea(ws: Workspace, ref: str, area: str, title: str | None = None) -
 
 # ---- Overview layout (0 - Overview.md: area order, collapsed areas, project order per area) ----
 # Mirrors ios/ProjKit Overview.swift. Areas by folder name; projects by folder name, case-insensitive.
-STATUS_ORDER = {"active": 0, "blocked": 1, "on-hold": 2, "completed-on-hold": 3, "backlog": 4, "idea": 5, "closed": 6}
+STATUS_ORDER = {"active": 0, "blocked": 1, "on-hold": 2, "completed-on-hold": 3, "backlog": 4, "idea": 5, "archived": 6, "closed": 7}
 OVERVIEW_HEAD = ("# Overview\n\nLayout of the Projects overview: area order, collapsed areas, and project order "
                  "within areas. Written by proj; safe to edit.")
 _OV_SECTIONS = ("areas", "collapsed", "order")
@@ -1795,6 +1824,7 @@ def copy_to_today(ws: Workspace, p: Project, ref: str) -> tuple[dict, bool]:
     Returns (the Today task, False if it was already there)."""
     if ws.is_today(p):
         raise OpError("that task is already in Today")
+    check_editable(p)
     i = _task_index(p, ref)
     t = p.tasks[i]
     tid = t["id"]
@@ -1818,7 +1848,7 @@ def copy_to_today(ws: Workspace, p: Project, ref: str) -> tuple[dict, bool]:
 
 
 def open_tasks(ws: Workspace, ov: Overview | None = None) -> list[dict]:
-    """All Open Tasks: every not-done task of every project that isn't closed (Today and the Archive
+    """All Open Tasks: every not-done task of every project that isn't closed or archived (Today and the Archive
     aren't projects here), grouped by project in overview order (areas, then projects in each area).
     Each group is {"area", "project", "tasks": [(0-based index, task), ...]}; projects with no open
     tasks are left out. Mirrors ProjKit `Ops.openTasks`."""
@@ -1826,7 +1856,7 @@ def open_tasks(ws: Workspace, ov: Overview | None = None) -> list[dict]:
     out = []
     for area in overview_areas(ws, ov):
         for p in area_projects(ws, area, ov):
-            if p.legacy or p.parse_error or p.status == "closed" or ws.is_in_closed(p):
+            if p.legacy or p.parse_error or p.status in ("closed", ARCHIVED) or ws.is_in_closed(p):
                 continue
             tasks = [(i, t) for i, t in enumerate(p.tasks) if not t["done"]]
             if tasks:
@@ -1966,6 +1996,7 @@ def copy_to_week(ws: Workspace, p: Project, ref: str) -> tuple[dict, bool]:
     Returns (the Week task, False if it was already there)."""
     if ws.is_week(p) or ws.is_archive(p):
         raise OpError("only tasks of a project or of Today can go on the Week list")
+    check_editable(p)
     i = _task_index(p, ref)
     t = p.tasks[i]
     if t["done"]:
@@ -2004,8 +2035,8 @@ def _remove_week_tasks(w: Project, drop: list[int]) -> int:
 
 
 def prune_week(ws: Workspace) -> int:
-    """Takes finished tasks off the Week list: done ones, and copies whose original is done, archived or
-    in a closed project. Returns how many."""
+    """Takes finished tasks off the Week list: done ones, and copies whose original is done, archived (as
+    a task) or in a closed or archived project. Returns how many."""
     w = ws.week()
     if w is None or w.parse_error:
         return 0
@@ -2013,7 +2044,7 @@ def prune_week(ws: Workspace) -> int:
     for q in ws.projects() + [x for x in (ws.today(), ws.archive()) if x is not None]:
         if q.legacy or q.parse_error:
             continue
-        gone = ws.is_archive(q) or q.status == "closed" or ws.is_in_closed(q)
+        gone = ws.is_archive(q) or q.status in ("closed", ARCHIVED) or ws.is_in_closed(q)
         ended |= {t["id"] for t in q.tasks if t["id"] and (gone or t["done"])}
     return _remove_week_tasks(w, [i for i, t in enumerate(w.tasks) if t["done"] or t["id"] in ended])
 
@@ -2118,6 +2149,7 @@ def archive_task(ws: Workspace, p: Project, ref: str, date: dt.date | None = Non
     the project and today's date. Its Today link id is kept. Returns the archived task."""
     if ws.is_list(p):
         raise OpError("only tasks in a project can be archived")
+    check_editable(p)
     i = _task_index(p, ref)
     a = ensure_archive(ws)
     body = body_add_task_block(a.body, body_task_block(p.body, i))
@@ -2182,6 +2214,7 @@ def restore_task(ws: Workspace, ref: str) -> tuple[dict, Project]:
         raise OpError(f"project '{t['from']}' no longer exists")
     if p.legacy or p.parse_error:
         raise OpError(f"'{p.folder_name}' can't be edited right now")
+    check_editable(p)
     body = body_add_task_block(p.body, body_task_block(a.body, i))
     p.body, j = body_settle_task(body_set_task_archived(body, _task_count(body) - 1, None, None),
                                  _task_count(body) - 1)
@@ -2202,6 +2235,8 @@ def move_task_to(ws: Workspace, p: Project, ref: str, dest: Project) -> dict:
         raise OpError("the task is already in that project")
     if dest.legacy or dest.parse_error:
         raise OpError(f"'{dest.folder_name}' can't be edited right now")
+    check_editable(p)
+    check_editable(dest)
     i = _task_index(p, ref)
     photos = p.tasks[i]["photos"]
     _check_photo_move(photos, p.dir, dest.dir)

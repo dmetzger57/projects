@@ -140,7 +140,14 @@ receipts. A project page in the app brings all of these together:
 | **Blocked** | Waiting on something or someone. |
 | **On Hold** | Paused on purpose. |
 | **Completed – On Hold** | Every task is done. Projbook sets this automatically when you tick off the last open task, so you can decide whether to close the project or add more. |
+| **Archived** | Frozen. Nothing about the project can be changed, and it can't be closed or deleted, until you give it another status. It stays in its area; see below. |
 | **Closed** | Finished. Closing a project moves it to the Closed folder; it keeps its area and can be reopened at any time. |
+
+**Archived projects are read-only.** Use Archived to protect a project you want to keep exactly as it is,
+such as a finished renovation you refer back to. You can still open it, read everything, and open its files,
+links, photos and receipts, but its editing controls are hidden and Delete is turned off. Its tasks leave the
+Week list and All Open Tasks; a copy still in Today shows its checkbox greyed out. To change anything, set the
+status back to any other value, such as Active, and everything works as before.
 
 ### Goals or tasks?
 

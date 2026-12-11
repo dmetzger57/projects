@@ -245,3 +245,52 @@ def test_delete_project(ws, tmp_path):
     for q in (ws.today(), ws.template()):                             # only projects
         with pytest.raises(ops.OpError):
             ops.delete_project(ws, q, trash=bin_it)
+
+
+def test_archived_project_is_read_only(ws, tmp_path):
+    # same steps as "an archived project is read-only" in ios/ProjKit/Sources/Checks/main.swift
+    from projkit.project import ProjectError, status_label
+    bin_it = lambda d: d.rename(tmp_path / d.name)
+    p = ops.new_project(ws, "Roof", "House")
+    fence = ops.new_project(ws, "Fence", "House")
+    for t in ("Get quotes", "Hire roofer"):
+        ops.add_task(p, t)
+    ops.add_task(fence, "Paint")
+    ops.copy_to_today(ws, Project.load(p.dir), "Get quotes")       # on Today and Week
+    tomorrow = dt.date.today() + dt.timedelta(days=1)
+    ops.set_task_schedule(ws, Project.load(p.dir), "Hire roofer", tomorrow.isoformat())
+    ops.set_status(Project.load(p.dir), "archived", ws)
+    p = Project.load(p.dir)
+    assert p.status == "archived" and p.archived and status_label("archived") == "Archived"
+    assert [t["text"] for t in ws.week().tasks] == []                 # its tasks leave Week, as on close
+    assert [t["text"] for t in ws.today().tasks] == ["Get quotes"]    # Today keeps its copy
+    before = p.readme.read_text()
+    refused = [
+        lambda: ops.add_task(p, "Order shingles"), lambda: ops.set_task(p, "Get quotes", True, ws),
+        lambda: ops.edit_task(p, "Get quotes", "Get 3 quotes"), lambda: ops.add_note(p, "Called"),
+        lambda: ops.add_goal(p, "Dry attic"), lambda: ops.rename(ws, p, "New Roof"), lambda: ops.close(ws, p),
+        lambda: ops.delete_project(ws, p, trash=bin_it), lambda: ops.archive_task(ws, p, "Get quotes"),
+        lambda: ops.copy_to_today(ws, p, "Hire roofer"), lambda: ops.copy_to_week(ws, p, "Hire roofer"),
+        lambda: ops.move_task_to(ws, p, "Get quotes", Project.load(fence.dir)),
+        lambda: ops.move_task_to(ws, Project.load(fence.dir), "Paint", p),
+        lambda: ops.add_photo(p, b"jpeg", ".jpg"), lambda: ops.save_receipt(ws, p, b"pdf", ".pdf", "Shingles"),
+        lambda: ops.set_task(ws.today(), "Get quotes", True, ws),     # its copy in Today can't be ticked
+    ]
+    for op in refused:
+        with pytest.raises(ProjectError, match="is archived"):    # OpError, or the save's refusal
+            op()
+    assert p.readme.read_text() == before and p.dir.is_dir() and not (p.dir / "Photos").exists()
+    assert [t["done"] for t in ws.today().tasks] == [False]
+    assert [t["text"] for t in Project.load(fence.dir).tasks] == ["Paint"]
+    p.meta["title"] = "Sneaky"                                        # saving refuses too
+    with pytest.raises(ProjectError, match="is archived"):
+        p.save()
+    assert ops.deliver_scheduled(ws, tomorrow) == 0                   # scheduled tasks wait
+    assert "Roof" not in [g["project"].title for g in ops.open_tasks(ws)]
+    ops.set_status(Project.load(p.dir), "archived", ws)               # setting it again changes nothing
+    assert p.readme.read_text() == before
+    ops.set_status(Project.load(p.dir), "active", ws)                 # another status unlocks it
+    ops.set_task(ws.today(), "Get quotes", True, ws)
+    ops.add_task(Project.load(p.dir), "Order shingles")
+    assert [(t["text"], t["done"]) for t in Project.load(p.dir).tasks] == [
+        ("Hire roofer", False), ("Order shingles", False), ("Get quotes", True)]

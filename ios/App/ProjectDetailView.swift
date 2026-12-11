@@ -229,6 +229,13 @@ struct ProjectDetailView: View {
                 }
             } else {
                 overview(p, closed: closed)
+                if p.isArchived {
+                    Section {
+                        Label("This project is archived, so it can't be changed or deleted. Choose another status above to edit it again.",
+                              systemImage: "lock.fill")
+                            .font(.callout).foregroundStyle(.orange)
+                    }
+                }
                 textSection(p, "Description")
                 goals(p)
                 tasks(p)
@@ -242,6 +249,8 @@ struct ProjectDetailView: View {
                 receipts(p)
             }
         }
+        .deleteDisabled(p.isArchived)                      // archived: read-only until it gets another status
+        .moveDisabled(p.isArchived)
         .readableWidth()
         .navigationTitle(p.title)
         .inlineTitle()
@@ -659,6 +668,9 @@ struct ProjectDetailView: View {
 
     private func actionsMenu(_ p: Project, closed: Bool) -> some View {
         Menu {
+          if p.isArchived {
+            Label("Archived: choose another status to edit it", systemImage: "lock.fill")
+          } else {
             Button { renameText = p.title; renaming = true } label: { Label("Rename", systemImage: "pencil") }
                 .disabled(p.isLegacy)
             if !p.isLegacy {      // also at the bottom of the page (Receipts), easy to miss there
@@ -673,6 +685,7 @@ struct ProjectDetailView: View {
             }
             Divider()
             DeleteProjectButton(project: p, deleting: $deleting)
+          }
         } label: {
             Label("Actions", systemImage: "ellipsis.circle")
         }
@@ -705,7 +718,7 @@ struct ProjectDetailView: View {
             }
             ForEach(p.goals, id: \.rowID) { g in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    if total > 1 { DragHandle() }
+                    if total > 1 && !p.isArchived { DragHandle() }
                     Button {
                         Task { await model.perform { try Ops.setGoal($0, p, index: g.index, done: !g.done) } }
                     } label: {
@@ -721,9 +734,10 @@ struct ProjectDetailView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .disabled(p.isArchived)
                     .accessibilityAddTraits(g.done ? .isSelected : [])
                 }
-                .contextMenu {
+                .contextMenu { if !p.isArchived {
                     Button {
                         Task { await model.perform { try Ops.setGoal($0, p, index: g.index, done: !g.done) } }
                     } label: {
@@ -734,7 +748,7 @@ struct ProjectDetailView: View {
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeGoal($0, p, index: g.index) } }
                     } label: { Label("Delete Goal", systemImage: "trash") }
-                }
+                } }
             }
             .onDelete { idx in
                 // delete from the end so earlier indices stay valid
@@ -746,6 +760,7 @@ struct ProjectDetailView: View {
                 guard let from = source.first else { return }
                 moveGoal(p, from, to: destination > from ? destination - 1 : destination)
             }
+            if !p.isArchived {
             TextField("Add a goal", text: $newGoal)
                 .focused($goalFieldFocused)
                 .submitLabel(.done)
@@ -754,6 +769,7 @@ struct ProjectDetailView: View {
                     newGoal = ""
                     Task { await model.perform { try Ops.addGoal($0, p, text) } }
                 }
+            }
         } header: {
             HStack {
                 Text("Goals")
@@ -777,7 +793,7 @@ struct ProjectDetailView: View {
             }
             ForEach(p.tasks, id: \.rowID) { t in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    if total > 1 { DragHandle() }
+                    if total > 1 && !p.isArchived { DragHandle() }
                     Button {
                         Task { await model.perform { try Ops.setTask($0, p, index: t.index, done: !t.done) } }
                     } label: {
@@ -786,6 +802,7 @@ struct ProjectDetailView: View {
                             .imageScale(.large)
                     }
                     .buttonStyle(.plain)
+                    .disabled(p.isArchived)
                     .accessibilityLabel(t.done ? "Mark “\(t.text)” not done" : "Mark “\(t.text)” done")
                     VStack(alignment: .leading, spacing: 4) {
                         (t.linkID.map(pinned.contains) ?? false
@@ -795,7 +812,7 @@ struct ProjectDetailView: View {
                             .foregroundStyle(t.done ? .secondary : .primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
-                            .onTapGesture { startEditing(t) }
+                            .onTapGesture { if !p.isArchived { startEditing(t) } }
                             .accessibilityHint("Double-tap to edit")
                         if isList, let src = model.taskSource(t.linkID) {
                             Text("from \(src)").font(.caption).foregroundStyle(.secondary)
@@ -812,7 +829,7 @@ struct ProjectDetailView: View {
                         }
                         if !isList, let day = t.scheduled {
                             ScheduledLabel(day: day, added: t.scheduledAdded)
-                                .onTapGesture { if !t.done { schedulingTask = t } }
+                                .onTapGesture { if !t.done && !p.isArchived { schedulingTask = t } }
                         }
                         if let when = t.reminder {
                             Label("Reminder \(Reminders.label(when))", systemImage: "bell.fill")
@@ -829,15 +846,15 @@ struct ProjectDetailView: View {
                             .foregroundStyle(.secondary)
                             .padding(.leading, 8)
                             .contentShape(Rectangle())
-                            .onTapGesture { edit = TextEdit(kind: .taskNote(task: t.index, index: n.index), initial: n.text) }
-                            .contextMenu {
+                            .onTapGesture { if !p.isArchived { edit = TextEdit(kind: .taskNote(task: t.index, index: n.index), initial: n.text) } }
+                            .contextMenu { if !p.isArchived {
                                 Button { edit = TextEdit(kind: .taskNote(task: t.index, index: n.index), initial: n.text) } label: {
                                     Label("Edit Note", systemImage: "pencil")
                                 }
                                 Button(role: .destructive) {
                                     Task { await model.perform { try Ops.removeTaskNote($0, p, task: t.index, index: n.index) } }
                                 } label: { Label("Delete Note", systemImage: "trash") }
-                            }
+                            } }
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("Note: \(n.text)")
                             .accessibilityHint("Double-tap to edit")
@@ -858,7 +875,7 @@ struct ProjectDetailView: View {
                 }
                 .id("task-\(t.index)")                               // scroll target (Open Tasks › Open)
                 .listRowBackground(highlighted == t.index ? Color.accentColor.opacity(0.18) : nil)
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                .swipeActions(edge: .leading, allowsFullSwipe: true) { if !p.isArchived {
                     if isWeek {
                         let on = t.linkID.map(pinned.contains) ?? false
                         Button { pin(t, !on) } label: { Label(on ? "Unpin" : "Pin", systemImage: on ? "pin.slash" : "pin") }
@@ -882,8 +899,8 @@ struct ProjectDetailView: View {
                     }
                     Button { remindingTask = t } label: { Label("Remind", systemImage: "bell") }
                         .tint(.purple)
-                }
-                .swipeActions(edge: .trailing) {
+                } }
+                .swipeActions(edge: .trailing) { if !p.isArchived {
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeTask($0, p, index: t.index) } }
                     } label: { Label(isList ? "Remove" : "Delete", systemImage: "trash") }
@@ -893,8 +910,8 @@ struct ProjectDetailView: View {
                     }
                     Button { startEditing(t) } label: { Label("Edit", systemImage: "pencil") }
                         .tint(.accentColor)
-                }
-                .contextMenu {
+                } }
+                .contextMenu { if !p.isArchived {
                     Button { startEditing(t) } label: { Label("Edit", systemImage: "pencil") }
                     if isWeek {
                         if t.linkID.map(pinned.contains) ?? false {
@@ -1004,13 +1021,14 @@ struct ProjectDetailView: View {
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeTask($0, p, index: t.index) } }
                     } label: { Label("Delete", systemImage: "trash") }
-                }
+                } }
             }
             .onMove { source, destination in
                 // SwiftUI gives the destination as an offset in the list *before* removal
                 guard let from = source.first else { return }
                 move(p, from, to: destination > from ? destination - 1 : destination)
             }
+            if !p.isArchived {
             TextField("Add a task", text: $newTask)
                 .submitLabel(.done)
                 .onSubmit {
@@ -1019,6 +1037,7 @@ struct ProjectDetailView: View {
                     guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                     Task { await model.perform { try Ops.addTask($0, p, text) } }
                 }
+            }
         } header: {
             HStack {
                 Text(isWeek ? "This Week" : "Tasks")
@@ -1063,8 +1082,10 @@ struct ProjectDetailView: View {
 
     private func notes(_ p: Project) -> some View {
         Section("Notes") {
-            Button { edit = TextEdit(kind: .note, initial: "") } label: {
-                Label("Add Note", systemImage: "square.and.pencil")
+            if !p.isArchived {
+                Button { edit = TextEdit(kind: .note, initial: "") } label: {
+                    Label("Add Note", systemImage: "square.and.pencil")
+                }
             }
             ForEach(p.notes.reversed().filter { !$0.text.isEmpty }) { n in
                 VStack(alignment: .leading, spacing: 4) {
@@ -1094,28 +1115,30 @@ struct ProjectDetailView: View {
                     }
                 }
                 .accessibilityHint(f.isURL ? "Opens the link" : "Opens the file")
-                .swipeActions(edge: .trailing) {
+                .swipeActions(edge: .trailing) { if !p.isArchived {
                     Button(role: .destructive) {
                         Task { await model.perform { try Ops.removeFile($0, p, index: f.index) } }
                     } label: { Label("Remove", systemImage: "trash") }
                     Button { editFile(f) } label: { Label("Edit", systemImage: "pencil") }.tint(.accentColor)
-                }
+                } }
                 .contextMenu {
                     Button { open(f) } label: { Label("Open", systemImage: f.isURL ? "safari" : "doc.text.magnifyingglass") }
-                    Button { editFile(f) } label: { Label("Edit", systemImage: "pencil") }
+                    if !p.isArchived { Button { editFile(f) } label: { Label("Edit", systemImage: "pencil") } }
                     Button { copyToClipboard(f.target) } label: {
                         Label(f.isURL ? "Copy URL" : "Copy Path", systemImage: "doc.on.doc")
                     }
-                    Button(role: .destructive) {
-                        Task { await model.perform { try Ops.removeFile($0, p, index: f.index) } }
-                    } label: { Label("Remove Link", systemImage: "trash") }
+                    if !p.isArchived {
+                        Button(role: .destructive) {
+                            Task { await model.perform { try Ops.removeFile($0, p, index: f.index) } }
+                        } label: { Label("Remove Link", systemImage: "trash") }
+                    }
                 }
             }
             let other = p.filesOtherText
             if !other.isEmpty {
                 Text(markdown(other)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            Menu {
+            if !p.isArchived { Menu {
                 Button { fileSheet = FileSheet(mode: .add, isLink: false) } label: { Label("Add File…", systemImage: "doc.badge.plus") }
                 Button { fileSheet = FileSheet(mode: .add, isLink: true) } label: { Label("Add Link…", systemImage: "link.badge.plus") }
                 Divider()
@@ -1124,7 +1147,7 @@ struct ProjectDetailView: View {
                 }
             } label: {
                 Label("Add File or Link", systemImage: "plus.circle")
-            }
+            } }
         } header: {
             HStack {
                 Text("Project Files")
@@ -1192,9 +1215,11 @@ struct ProjectDetailView: View {
             HStack {
                 Text(name)
                 Spacer()
-                Button("Edit") { edit = TextEdit(kind: .section(name), initial: text) }
-                    .font(.caption.weight(.semibold))
-                    .textCase(nil)
+                if !p.isArchived {
+                    Button("Edit") { edit = TextEdit(kind: .section(name), initial: text) }
+                        .font(.caption.weight(.semibold))
+                        .textCase(nil)
+                }
             }
         }
     }
@@ -1217,7 +1242,7 @@ struct ProjectDetailView: View {
                 let indices = idx.map { p.links[$0].index }.sorted(by: >)
                 Task { await model.perform { ws in for i in indices { try Ops.removeLink(ws, p, index: i) } } }
             }
-            Button { showAddLink = true } label: { Label("Add Link", systemImage: "link.badge.plus") }
+            if !p.isArchived { Button { showAddLink = true } label: { Label("Add Link", systemImage: "link.badge.plus") } }
         }
     }
 
@@ -1229,12 +1254,14 @@ struct ProjectDetailView: View {
 
     @ViewBuilder
     private func photoMenu(_ p: Project, _ ph: ProjectPhoto, task: Int?) -> some View {
+      if !p.isArchived {
         Button { edit = TextEdit(kind: .photoNote(task: task, index: ph.index), initial: ph.note) } label: {
             Label(ph.note.isEmpty ? "Add Note" : "Edit Note", systemImage: "pencil")
         }
         Button(role: .destructive) {
             Task { await model.perform { try Ops.removePhoto($0, p, index: ph.index, task: task) } }
         } label: { Label("Delete Photo", systemImage: "trash") }
+      }
     }
 
     /// A task's photos: a row of small thumbnails under it (tap to view, long-press to edit the note or delete).
@@ -1272,13 +1299,15 @@ struct ProjectDetailView: View {
                 }
                 .padding(.vertical, 4)
             }
-            if Camera.isAvailable {
+            if Camera.isAvailable && !p.isArchived {
                 Button { photoRequest = PhotoRequest(task: nil, source: .camera) } label: {
                     Label("Take Photo", systemImage: "camera")
                 }
             }
-            Button { photoRequest = PhotoRequest(task: nil, source: .library) } label: {
-                Label("Choose from Photos", systemImage: "photo.on.rectangle")
+            if !p.isArchived {
+                Button { photoRequest = PhotoRequest(task: nil, source: .library) } label: {
+                    Label("Choose from Photos", systemImage: "photo.on.rectangle")
+                }
             }
         } header: {
             HStack {
@@ -1287,7 +1316,7 @@ struct ProjectDetailView: View {
                 if !p.photos.isEmpty { Text("\(p.photos.count)") }
             }
         } footer: {
-            if !p.photos.isEmpty { Text("Tap a photo to view it; touch and hold to edit its note or delete it.") }
+            if !p.photos.isEmpty { Text(p.isArchived ? "Tap a photo to view it." : "Tap a photo to view it; touch and hold to edit its note or delete it.") }
         }
     }
 
@@ -1326,11 +1355,13 @@ struct ProjectDetailView: View {
                 let indices = idx.map { p.receipts[$0].index }.sorted(by: >)
                 Task { await model.perform { ws in for i in indices { try Ops.removeReceipt(ws, p, index: i) } } }
             }
-            Menu { addReceiptButtons } label: {
-                Label("Add Receipt", systemImage: "plus.circle")
+            if !p.isArchived {
+                Menu { addReceiptButtons } label: {
+                    Label("Add Receipt", systemImage: "plus.circle")
+                }
+                .disabled(model.receiptsRoot == nil)
             }
-            .disabled(model.receiptsRoot == nil)
-            if model.receiptsRoot == nil {
+            if model.receiptsRoot == nil && !p.isArchived {
                 Text("Choose the Receipts folder in Settings to add receipts.").font(.caption).foregroundStyle(.secondary)
             }
         } header: {
@@ -1340,7 +1371,7 @@ struct ProjectDetailView: View {
                 if !p.receipts.isEmpty { Text(money(p.totalCost)) }
             }
         } footer: {
-            if !p.receipts.isEmpty { Text("Swipe to detach. The files themselves are not touched.") }
+            if !p.receipts.isEmpty && !p.isArchived { Text("Swipe to detach. The files themselves are not touched.") }
         }
     }
 }

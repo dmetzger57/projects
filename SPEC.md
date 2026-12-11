@@ -48,7 +48,7 @@ YAML front matter, then a Markdown body.
 format: 1
 title: Digital Photo Archive        # display name; should equal the folder name
 area: Digital Infrastructure        # must equal parent folder unless closed
-status: active                      # idea | backlog | active | blocked | on-hold | completed-on-hold | closed
+status: active                      # idea | backlog | active | blocked | on-hold | completed-on-hold | archived | closed
 created: 2026-11-02
 closed: null                        # date when status = closed
 tags: [photos]
@@ -235,7 +235,7 @@ Layout of the Projects overview: area order, collapsed areas, and project order 
   Moving an area writes the complete list; resetting removes it.
 - `## Collapsed`: areas shown as just their name (their projects hidden). Writers drop areas that no longer exist.
 - `## Order`: one `### <Area>` per area whose projects were reordered, top first. Listed projects come first,
-  then unlisted ones (e.g. new projects) by status (active, blocked, on-hold, completed-on-hold, backlog, idea, closed), then
+  then unlisted ones (e.g. new projects) by status (active, blocked, on-hold, completed-on-hold, backlog, idea, archived, closed), then
   title. Closed projects are listed under the area in their front matter, since the Closed filter shows
   them there. Reordering writes the area's complete list, so after that, status changes no longer move
   projects in that area. Resetting an area removes its list. Names that match no project are ignored.
@@ -265,6 +265,19 @@ iPhone and iPad), never erasing it, so it can be put back. Writers then take the
 tasks off those lists (by link id), and drop its name from the manual project order in `0 - Overview.md`.
 Archived tasks stay in `0 - Archive` with their "from" project name. Only projects can be deleted: not Today,
 Week, the Archive, the Template or an area.
+
+## Archived projects
+
+`status: archived` makes a project read-only. While a project has it, writers change nothing in its folder:
+not its README (goals, tasks, notes, sections, links, receipts, title), not its photos, and they don't close,
+rename, delete or move tasks into or out of it, archive its tasks or copy them to Today or Week. The one
+change allowed is a new status (any but `closed`), which makes it editable again. Setting `archived` takes its
+tasks' copies off the Week list (as closing does); copies in Today stay, but can't be ticked while the
+original is archived, since that would tick the original. Its scheduled tasks aren't delivered to Today
+until it has another status, and its open tasks are left out of All Open Tasks and the areas' counts.
+It stays in its area (it is not moved like a closed project) and can still be reordered on the overview,
+since that changes `0 - Overview.md`, not the project. A writer that is about to save a project re-reads
+its README and refuses when both the file and the new content say `archived`.
 
 ## Naming
 

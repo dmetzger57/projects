@@ -352,6 +352,7 @@ struct DeleteProjectButton: View {
     @Binding var deleting: Project?
     var body: some View {
         Button(role: .destructive) { deleting = project } label: { Label("Delete Project…", systemImage: "trash") }
+            .disabled(project.isArchived)        // archived: read-only until it gets another status
     }
 }
 
@@ -503,6 +504,7 @@ struct StatusBadge: View {
         case completedOnHold: .teal
         case "backlog": .gray
         case "idea": .blue
+        case archivedStatus: .brown
         case "legacy": .orange
         default: .gray
         }

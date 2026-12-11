@@ -21,6 +21,20 @@ public enum Ops {
         return q
     }
 
+    /// Archived projects are read-only until they get another status: every op that changes a project checks
+    /// first (`Workspace.save` refuses too). Mirrors projkit `check_editable`.
+    public static func checkEditable(_ ws: Workspace, _ p: Project) throws {
+        let q = ws.load(p.url)
+        if q.isArchived { throw OpError(archivedMessage(q)) }
+    }
+
+    /// A Today or Week copy can't be ticked while its original is in an archived project.
+    static func checkLinkEditable(_ ws: Workspace, id: String) throws {
+        if let q = ws.projects().first(where: { $0.isArchived && $0.tasks.contains { $0.linkID == id } }) {
+            throw OpError(archivedMessage(q))
+        }
+    }
+
     static func editList(_ ws: Workspace, _ p: Project, _ key: String,
                          _ change: (inout [YAMLValue]) throws -> Void) throws {
         var q = try fresh(ws, p)
@@ -149,6 +163,7 @@ public enum Ops {
 
     @discardableResult
     public static func rename(_ ws: Workspace, _ p: Project, to rawTitle: String) throws -> Project {
+        try checkEditable(ws, p)
         let title = try checkName(rawTitle)
         let dst = p.url.deletingLastPathComponent().appendingPathComponent(title)
         let caseOnly = dst.lastPathComponent.lowercased() == p.folderName.lowercased()
@@ -172,11 +187,14 @@ public enum Ops {
         guard projectStatuses.contains(status), status != "closed" else {
             throw OpError(status == "closed" ? "use Close to close a project" : "bad status \(status)")
         }
+        guard try fresh(ws, p).status != status else { return }
         _ = try setKeys(ws, p, [("status", .string(status))])
+        if status == archivedStatus { try pruneWeek(ws) }   // its tasks leave the Week list, as on close
     }
 
     @discardableResult
     public static func close(_ ws: Workspace, _ p: Project) throws -> Project {
+        try checkEditable(ws, p)
         guard !ws.isInClosed(p) else { throw OpError("project is already closed") }
         let dst = ws.closedDir.appendingPathComponent(p.folderName)
         guard !ws.fs.exists(dst) else { throw OpError("'\(p.folderName)' already exists in Closed") }
@@ -219,6 +237,7 @@ public enum Ops {
         guard ws.projectDirs().contains(where: { $0.standardizedFileURL == dir }) else {
             throw OpError("only projects can be deleted")     // not Today, Week, the Archive, the Template, an area…
         }
+        try checkEditable(ws, p)
         let ids = Set(p.tasks.compactMap(\.linkID))
         try (trash ?? ws.fs.trashItem)(p.url)
         try dropFromToday(ws, ids: ids)
@@ -252,8 +271,10 @@ public enum Ops {
     /// Ticks or unticks a task, and every linked copy (Today <-> its project). A ticked task moves
     /// to the bottom of the list, an unticked one back above the done ones.
     public static func setTask(_ ws: Workspace, _ p: Project, index: Int, done: Bool) throws {
+        try checkEditable(ws, p)
         let t = try fresh(ws, p).tasks
         let id = t.indices.contains(index) ? t[index].linkID : nil
+        if let id { try checkLinkEditable(ws, id: id) }
         try editBody(ws, p) { try ReadmeBody.settleTask(try ReadmeBody.setTask($0, index: index, done: done), index: index).body }
         if done { try completeIfAllDone(ws, p) }
         if let id { try syncTaskDone(ws, id: id, done: done, skip: p.url) }
@@ -318,6 +339,7 @@ public enum Ops {
     @discardableResult
     public static func copyToToday(_ ws: Workspace, _ p: Project, index: Int) throws -> Bool {
         guard !ws.isToday(p) else { throw OpError("that task is already in Today") }
+        try checkEditable(ws, p)
         let tasks = try fresh(ws, p).tasks
         guard tasks.indices.contains(index) else { throw OpError("no task #\(index + 1)") }
         let t = tasks[index]
@@ -386,6 +408,7 @@ public enum Ops {
     @discardableResult
     public static func copyToWeek(_ ws: Workspace, _ p: Project, index: Int) throws -> Bool {
         guard !ws.isWeek(p), !ws.isArchive(p) else { throw OpError("only tasks of a project or of Today can go on the Week list") }
+        try checkEditable(ws, p)
         let tasks = try fresh(ws, p).tasks
         guard tasks.indices.contains(index) else { throw OpError("no task #\(index + 1)") }
         let t = tasks[index]
@@ -416,13 +439,13 @@ public enum Ops {
     }
 
     /// Takes finished tasks off the Week list: done ones, and copies whose original is done, archived
-    /// or in a closed project. Returns how many.
+    /// or in a closed or archived project. Returns how many.
     @discardableResult
     public static func pruneWeek(_ ws: Workspace) throws -> Int {
         guard let w = ws.week(), w.document != nil else { return 0 }
         var ended = Set<String>()
         for q in ws.projects() + [ws.today(), ws.archive()].compactMap({ $0 }) where q.document != nil {
-            let gone = ws.isArchive(q) || q.status == "closed" || ws.isInClosed(q)
+            let gone = ws.isArchive(q) || q.status == "closed" || q.isArchived || ws.isInClosed(q)
             for t in q.tasks { if let id = t.linkID, gone || t.done { ended.insert(id) } }
         }
         return try removeWeekTasks(ws, w, w.tasks.filter { $0.done || ($0.linkID.map(ended.contains) ?? false) }.map(\.index))
@@ -524,6 +547,7 @@ public enum Ops {
     /// project and the date. Its Today link id is kept.
     public static func archiveTask(_ ws: Workspace, _ p: Project, index: Int, date: String = ISODate.string()) throws {
         guard !ws.isList(p) else { throw OpError("only tasks in a project can be archived") }
+        try checkEditable(ws, p)
         let q = try fresh(ws, p)
         let block = try ReadmeBody.taskBlock(q.document!.body, index: index)
         let a = try ensureArchive(ws)
@@ -581,6 +605,7 @@ public enum Ops {
         guard let p = ws.projects().first(where: { !from.isEmpty && $0.folderName.lowercased() == from.lowercased() }) else {
             throw OpError("project '\(from)' no longer exists")
         }
+        try checkEditable(ws, p)
         let block = try ReadmeBody.taskBlock(try fresh(ws, a).document!.body, index: index)
         let photos = tasks[index].photos
         try checkPhotoMove(ws, photos, from: a.url, to: p.url)
@@ -602,6 +627,8 @@ public enum Ops {
         guard p.url.standardizedFileURL != dest.url.standardizedFileURL else {
             throw OpError("the task is already in that project")
         }
+        try checkEditable(ws, p)
+        try checkEditable(ws, dest)
         let q = try fresh(ws, p)
         let d = try fresh(ws, dest)
         let block = try ReadmeBody.taskBlock(q.document!.body, index: index)
@@ -682,7 +709,7 @@ public enum Ops {
     @discardableResult
     public static func deliverScheduled(_ ws: Workspace, today: String = ISODate.string()) throws -> Int {
         var added = 0
-        for p in ws.projects(includeClosed: false) where p.document != nil && p.status != "closed" && !ws.isInClosed(p) {
+        for p in ws.projects(includeClosed: false) where p.document != nil && p.status != "closed" && !p.isArchived && !ws.isInClosed(p) {
             let due = p.tasks.filter { t in
                 guard let d = t.scheduled else { return false }
                 return !t.scheduledAdded && !t.done && d <= today
@@ -745,6 +772,7 @@ public enum Ops {
     @discardableResult
     public static func addPhoto(_ ws: Workspace, _ p: Project, data: Data, ext: String = "jpg", note: String?,
                                 task: Int? = nil) throws -> ProjectPhoto {
+        try checkEditable(ws, p)
         let e = ext.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard photoExtensions.contains(e) else { throw OpError("not a photo type Proj knows: \(ext)") }
         guard !data.isEmpty else { throw OpError("the photo is empty") }
@@ -950,6 +978,7 @@ public enum Ops {
     public static func addReceipt(_ ws: Workspace, _ p: Project, data: Data, fileExtension: String,
                                   description: String, amount: Double?, vendor: String?,
                                   date: String = ISODate.string()) throws -> String {
+        try checkEditable(ws, p)
         guard let root = ws.receiptsRoot else { throw OpError("choose the Receipts folder in Settings first") }
         guard ISODate.isValid(date) else { throw OpError("bad date: \(date)") }
         let yearDir = root.appendingPathComponent(String(date.prefix(4)))
@@ -983,6 +1012,7 @@ public enum Ops {
     /// truth: it is never copied or moved.
     public static func addReceiptReference(_ ws: Workspace, _ p: Project, path rel: String, amount: Double?,
                                            vendor: String?, date: String = ISODate.string()) throws {
+        try checkEditable(ws, p)
         guard ISODate.isValid(date) else { throw OpError("bad date: \(date)") }
         if p.receipts.contains(where: { $0.path == rel }) { throw OpError("receipt already attached: \(rel)") }
         try appendReceipt(ws, p, path: rel, amount: amount, vendor: vendor, date: date)

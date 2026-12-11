@@ -108,7 +108,7 @@ def test_all_tasks_done_marks_project_completed_on_hold(ws):
     assert Project.load(p.dir).status == "completed-on-hold"
     assert status_label("completed-on-hold") == "Completed – On Hold" and status_label("on-hold") == "On Hold"
     assert [status_label(s) for s in STATUSES] == ["Idea", "Backlog", "Active", "Blocked", "On Hold",
-                                                   "Completed – On Hold", "Closed"]
+                                                   "Completed – On Hold", "Archived", "Closed"]
 
     q = ops.new_project(ws, "Shed", "House")                         # closed projects stay closed
     ops.add_task(q, "Paint")

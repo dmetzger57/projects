@@ -42,11 +42,12 @@
       <div class="task-main">
         <label>
           <input type="checkbox" {{ 'checked' if t.done }} aria-label="Done"
+                 {% if task_source[n - 1] and task_source[n - 1].locked %}disabled title="Its project is archived: give it another status to tick this"{% endif %}
                  hx-post="{{ url }}/tasks/{{ n }}/toggle" hx-target="#tasks" hx-swap="outerHTML">
           <span>{% if t.id in pinned %}<span class="pin-mark" title="Pinned to the top">📌</span> {% endif %}{{ t.text }}</span>
         </label>
         {% if task_source[n - 1] %}
-        <a class="task-from muted small" href="{{ task_source[n - 1].url }}">from {{ task_source[n - 1].title }}</a>
+        <a class="task-from muted small" href="{{ task_source[n - 1].url }}">from {{ task_source[n - 1].title }}{% if task_source[n - 1].locked %} · 🔒 archived{% endif %}</a>
         {% endif %}
         {% if not is_today and t.id in in_today %}
         <span class="task-from today-mark small" title="Ticking it here or in Today ticks both">☀ In Today</span>

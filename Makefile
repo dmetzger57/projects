@@ -214,8 +214,9 @@ mac: ## Run the Mac app (Debug) on a COPY of your projects (PROJECT="name" optio
 	PROJ_DEBUG_ROOT=$$data/Projects PROJ_DEBUG_OPEN="$(PROJECT)" $(MAC_DD)/Build/Products/Debug/Proj.app/Contents/MacOS/Proj >/dev/null 2>&1 & \
 	echo "running the Mac app with a copy of your projects (in its sandbox container)"
 
-guide: ## Build the user guide PDF from docs/user-guide/user-guide.md (NAME="Other" for another product name)
+guide: ## Build the user guide and technical note PDFs in docs/ (NAME="Other" for another product name)
 	$(VENV)/bin/python docs/user-guide/build.py $(if $(NAME),--name "$(NAME)")
+	for f in docs/tech-notes/*.md; do $(VENV)/bin/python docs/user-guide/build.py $$f $(if $(NAME),--name "$(NAME)") || exit 1; done
 release: ## Checks, archive and upload to TestFlight (paid team only; see ios/README.md)
 	sh $(IOS)/release.sh
 

@@ -13,11 +13,17 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 README = "README.md"
-STATUSES = ("idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "closed")
+STATUSES = ("idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "archived", "closed")
 COMPLETED_ON_HOLD = "completed-on-hold"     # set automatically when the last open task is ticked
+ARCHIVED = "archived"                       # read-only: nothing changes until it gets another status
 STATUS_LABELS = {"idea": "Idea", "backlog": "Backlog", "active": "Active", "blocked": "Blocked",
-                 "on-hold": "On Hold", COMPLETED_ON_HOLD: "Completed – On Hold", "closed": "Closed",
+                 "on-hold": "On Hold", COMPLETED_ON_HOLD: "Completed – On Hold", ARCHIVED: "Archived", "closed": "Closed",
                  "legacy": "Legacy"}
+
+
+def archived_message(p) -> str:
+    """Why an archived project can't be changed. Mirrors ProjKit `archivedMessage`."""
+    return f"'{p.title}' is archived: give it another status to change it"
 
 
 def status_label(status: str) -> str:
@@ -268,6 +274,8 @@ class Project:
         empty placeholders, and saving them would wipe the real file."""
         if self.parse_error is not None:
             raise ProjectError(f"'{self.dir.name}' was not saved: {self.parse_error}")
+        if self.status == ARCHIVED and self.readme.exists() and Project.load(self.dir).status == ARCHIVED:
+            raise ProjectError(archived_message(self))      # only a new status may be saved over "archived"
         text = join_front_matter(self.meta, self.body)
         fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".README.", suffix=".tmp")
         try:
@@ -295,6 +303,11 @@ class Project:
     @property
     def status(self) -> str:
         return str(self.meta.get("status") or "active")
+
+    @property
+    def archived(self) -> bool:
+        """Archived projects are read-only until they get another status."""
+        return self.status == ARCHIVED
 
     @property
     def created(self) -> dt.date | None:

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250"><defs><marker id='a' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0 0L10 5L0 10z' fill='#1f6f55'/></marker></defs><style>text{font-family:-apple-system,system-ui,'Helvetica Neue',sans-serif;fill:#55645d;font-size:13px;text-anchor:middle}.t{font-size:11px;letter-spacing:.08em;font-weight:600;fill:#1f6f55}.d{fill:#fff;stroke:#1f6f55;stroke-width:2.2}.l{stroke:#1f6f55;stroke-width:1.8;stroke-dasharray:5 4;fill:none}</style>
+<text x="320" y="16" class="t">ONE DEVICE · NOTHING LEAVES IT</text>
+<rect class="d" x="168" y="50" width="96" height="172" rx="16"/><rect x="204" y="60" width="24" height="5" rx="2.5" fill="#1f6f55"/>
+<path d='M200 126 h11 l4 4 h17 v20 h-32 z' fill='#1f6f55'/><text x="216" y="244">On My iPhone › Projects</text>
+<g opacity=".45"><g fill='#dfe6e2'><circle cx='415' cy='126' r='28'/><circle cx='452' cy='106' r='36'/><circle cx='490' cy='128' r='26'/><rect x='387' y='126' width='130' height='28' rx='14'/></g></g>
+<path d="M406 70 L498 166 M498 70 L406 166" stroke="#b5483c" stroke-width="5" stroke-linecap="round"/>
+<path class="l" d="M282 136 L368 136"/>
+<text x="452" y="196">No cloud, no copies</text><text x="452" y="214">anywhere else</text>
+</svg>

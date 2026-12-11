@@ -26,12 +26,16 @@
       <select name="status" hx-post="{{ url }}/status" hx-trigger="change" aria-label="Status">
         {% for s in STATUSES if s != 'closed' %}<option value="{{ s }}" {{ 'selected' if s == p.status }}>{{ status_label(s) }}</option>{% endfor %}
       </select>
+      {% if not p.archived %}
       <button class="btn" hx-post="{{ url }}/close" hx-confirm="Close '{{ p.title }}'? It moves to '2 - Closed'.">Close</button>
+      {% endif %}
     {% endif %}
+    {% if not p.archived %}
     <button class="btn" hx-post="{{ url }}/rename" hx-prompt="New name for this project" hx-vals='js:{title: event.detail.prompt}'
             {% if p.legacy %}disabled{% endif %}>Rename</button>
     <button class="btn danger" hx-post="{{ url }}/delete"
             hx-confirm="Delete '{{ p.title }}'? Its folder moves to the Trash, and its tasks leave Today and Week.">Delete</button>
+    {% endif %}
     <button class="btn" hx-post="{{ url }}/reveal" hx-swap="none" title="Reveal in Finder">Finder</button>
   </div>
 </div>
@@ -41,7 +45,11 @@
 {% elif p.parse_error %}
   <p class="notice">README.md could not be parsed: {{ p.parse_error }}</p>
 {% else %}
-<div class="layout">
+{% if p.archived %}
+  <p class="notice locked-notice">🔒 This project is archived, so it can't be changed or deleted.
+    Choose another status above to edit it again.</p>
+{% endif %}
+<div class="layout{{ ' locked' if p.archived }}">
   <div class="col-main">
     {% for name in EDITABLE %}
       {% set text = p.section(name) or '' %}{% set edit = False %}

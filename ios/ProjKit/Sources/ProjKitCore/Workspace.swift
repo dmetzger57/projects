@@ -108,6 +108,9 @@ public struct Workspace: Sendable {
 
     public func save(_ p: Project) throws {
         guard let doc = p.document else { throw OpError("project has no README.md") }
+        if p.isArchived, fs.exists(p.readmeURL), load(p.url).isArchived {
+            throw OpError(archivedMessage(p))   // only a new status may be saved over "archived"
+        }
         try fs.writeText(doc.serialize(), to: p.readmeURL)
     }
 }

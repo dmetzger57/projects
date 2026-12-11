@@ -518,7 +518,7 @@ test("status: all tasks done → completed-on-hold (same steps as tests/test_tod
     eq(ws.load(p.url).status, "completed-on-hold", "ticking again sets it again")
     eq(statusLabel("completed-on-hold"), "Completed – On Hold")
     eq(projectStatuses.map(statusLabel), ["Idea", "Backlog", "Active", "Blocked", "On Hold",
-                                          "Completed – On Hold", "Closed"], "same labels as tests/test_today.py")
+                                          "Completed – On Hold", "Archived", "Closed"], "same labels as tests/test_today.py")
     let q = try Ops.newProject(ws, title: "Shed", area: "House")
     try Ops.addTask(ws, ws.load(q.url), "Paint")
     let c = try Ops.close(ws, ws.load(q.url))
@@ -721,7 +721,7 @@ test("project files: identical output to projkit/ops.py (same literals as tests/
 }
 
 test("statuses: backlog and blocked (same list as projkit/project.py STATUSES)") {
-    eq(projectStatuses, ["idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "closed"])
+    eq(projectStatuses, ["idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "archived", "closed"])
     let ws = try tempWorkspace()
     let p = try Ops.newProject(ws, title: "Roof Repair", area: "House", status: "backlog")
     eq(ws.load(p.url).status, "backlog")
@@ -1142,6 +1142,63 @@ test("deleting a project") {      // same steps as tests/test_ops.py test_delete
         do { try Ops.deleteProject(ws, q, trash: binIt) } catch { threw = true }
         check(threw, "refused: \(q.folderName)")
     }
+}
+
+test("an archived project is read-only") {      // same steps as tests/test_ops.py test_archived_project_is_read_only
+    let ws = try tempWorkspace()
+    let binIt: (URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: ws.root.deletingLastPathComponent().appendingPathComponent($0.lastPathComponent)) }
+    func at(_ q: Project, _ text: String) -> Int { ws.load(q.url).tasks.first { $0.text == text }!.index }
+    let p = try Ops.newProject(ws, title: "Roof", area: "House")
+    let fence = try Ops.newProject(ws, title: "Fence", area: "House")
+    for t in ["Get quotes", "Hire roofer"] { try Ops.addTask(ws, ws.load(p.url), t) }
+    try Ops.addTask(ws, fence, "Paint")
+    _ = try Ops.copyToToday(ws, ws.load(p.url), index: at(p, "Get quotes"))      // on Today and Week
+    let tomorrow = ISODate.string(Date().addingTimeInterval(86_400))
+    try Ops.setTaskSchedule(ws, ws.load(p.url), index: at(p, "Hire roofer"), day: tomorrow)
+    try Ops.setStatus(ws, ws.load(p.url), "archived")
+    let q = ws.load(p.url)
+    check(q.status == "archived" && q.isArchived && statusLabel("archived") == "Archived", "archived")
+    eq(ws.week()!.tasks.map(\.text), [])                                           // its tasks leave Week, as on close
+    eq(ws.today()!.tasks.map(\.text), ["Get quotes"])                               // Today keeps its copy
+    let before = try String(contentsOf: q.readmeURL, encoding: .utf8)
+    let refused: [(String, () throws -> Void)] = [
+        ("add task", { try Ops.addTask(ws, q, "Order shingles") }),
+        ("tick", { try Ops.setTask(ws, q, index: at(q, "Get quotes"), done: true) }),
+        ("edit task", { try Ops.editTask(ws, q, index: at(q, "Get quotes"), text: "Get 3 quotes") }),
+        ("note", { try Ops.addNote(ws, q, "Called") }), ("goal", { try Ops.addGoal(ws, q, "Dry attic") }),
+        ("rename", { _ = try Ops.rename(ws, q, to: "New Roof") }), ("close", { _ = try Ops.close(ws, q) }),
+        ("delete", { try Ops.deleteProject(ws, q, trash: binIt) }),
+        ("archive task", { try Ops.archiveTask(ws, q, index: at(q, "Get quotes")) }),
+        ("to Today", { _ = try Ops.copyToToday(ws, q, index: at(q, "Hire roofer")) }),
+        ("to Week", { _ = try Ops.copyToWeek(ws, q, index: at(q, "Hire roofer")) }),
+        ("move out", { try Ops.moveTaskTo(ws, q, index: at(q, "Get quotes"), to: ws.load(fence.url)) }),
+        ("move in", { try Ops.moveTaskTo(ws, ws.load(fence.url), index: at(fence, "Paint"), to: q) }),
+        ("photo", { _ = try Ops.addPhoto(ws, q, data: Data("jpeg".utf8), ext: "jpg", note: nil) }),
+        ("receipt", { _ = try Ops.addReceipt(ws, q, data: Data("pdf".utf8), fileExtension: "pdf", description: "Shingles", amount: nil, vendor: nil) }),
+        ("tick its Today copy", { try Ops.setTask(ws, ws.today()!, index: 0, done: true) }),
+    ]
+    for (name, op) in refused {
+        var msg = ""
+        do { try op() } catch { msg = "\(error)" }
+        check(msg.contains("is archived"), "refused: \(name) (\(msg))")
+    }
+    eq(try String(contentsOf: q.readmeURL, encoding: .utf8), before)
+    check(!FileManager.default.fileExists(atPath: q.url.appendingPathComponent("Photos").path), "no Photos folder")
+    eq(ws.today()!.tasks.map(\.done), [false])
+    eq(ws.load(fence.url).tasks.map(\.text), ["Paint"])
+    var sneaky = q                                                                   // saving refuses too
+    sneaky.document!.frontMatter.set("title", .string("Sneaky"))
+    var threw = false
+    do { try ws.save(sneaky) } catch { threw = "\(error)".contains("is archived") }
+    check(threw, "save refused")
+    eq(try Ops.deliverScheduled(ws, today: tomorrow), 0)                             // scheduled tasks wait
+    check(!Ops.openTasks(ws).contains { $0.project.title == "Roof" }, "not in Open Tasks")
+    try Ops.setStatus(ws, ws.load(p.url), "archived")                                // setting it again changes nothing
+    eq(try String(contentsOf: q.readmeURL, encoding: .utf8), before)
+    try Ops.setStatus(ws, ws.load(p.url), "active")                                  // another status unlocks it
+    try Ops.setTask(ws, ws.today()!, index: 0, done: true)
+    try Ops.addTask(ws, ws.load(p.url), "Order shingles")
+    eq(ws.load(p.url).tasks.map { "\($0.text) \($0.done)" }, ["Hire roofer false", "Order shingles false", "Get quotes true"])
 }
 
 print("\n\(passed) checks passed, \(failures) failed")

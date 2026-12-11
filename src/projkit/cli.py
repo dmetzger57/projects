@@ -17,7 +17,7 @@ from rich.table import Table
 
 from . import ops, reminders
 from .lint import lint_workspace
-from .project import Project, status_label
+from .project import Project, ProjectError, status_label
 from .workspace import default_receipts_root, default_root, Workspace
 
 app = typer.Typer(no_args_is_help=True, help="Manage projects in ~/Documents/Projects.")
@@ -206,7 +206,7 @@ def _fail(msg: str):
 def _run(fn, *a, **kw):
     try:
         return fn(*a, **kw)
-    except (ops.OpError, reminders.ReminderError) as e:
+    except (ProjectError, reminders.ReminderError) as e:      # OpError, and saves refused (e.g. archived)
         console.print(f"[red]{e}[/]")
         raise typer.Exit(1)
 
@@ -298,10 +298,12 @@ def note(project: str, text: str, root: Optional[Path] = RootOpt, receipts: Opti
 
 @app.command()
 def status(project: str, value: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
-    """Set status: idea | backlog | active | blocked | on-hold | completed-on-hold (use close/reopen for closed)."""
-    p = _pick(_ws(root, receipts), project)
-    _run(ops.set_status, p, value)
-    console.print(f"{p.title}: {value}")
+    """Set status: idea | backlog | active | blocked | on-hold | completed-on-hold | archived (use close/reopen
+    for closed). An archived project is read-only until it gets another status."""
+    ws = _ws(root, receipts)
+    p = _pick(ws, project)
+    _run(ops.set_status, p, value, ws)
+    console.print(f"{p.title}: {value}" + ("  [dim](read-only until it gets another status)[/]" if value == "archived" else ""))
 
 
 @app.command()

@@ -391,3 +391,18 @@ def test_delete_project(client, ws, tmp_path, monkeypatch):
     r = client.post("/p/Roof%20Repair/delete", headers=HX)
     assert r.status_code == 204 and r.headers["HX-Redirect"] == "/"
     assert trashed == ["Roof Repair"] and ws.find("Roof Repair") == []
+
+
+def test_archived_project_is_read_only(client, ws):
+    r = client.post("/p/Roof%20Repair/status", data={"status": "archived"}, headers=HX)
+    assert r.status_code == 204 and proj(ws).status == "archived"
+    page = client.get("/p/Roof%20Repair").text
+    assert "is archived" in page and 'class="layout locked"' in page
+    assert "hx-confirm=\"Delete '" not in page and "New name for this project" not in page
+    assert "hx-confirm=\"Close '" not in page
+    assert '<option value="archived" selected>Archived</option>' in page     # the status can still change
+    before = proj(ws).readme.read_text()
+    r = client.post("/p/Roof%20Repair/delete", headers=HX)
+    assert r.status_code == 400 and "is archived" in r.text and proj(ws).readme.read_text() == before
+    r = client.post("/p/Roof%20Repair/status", data={"status": "active"}, headers=HX)
+    assert r.status_code == 204 and 'class="layout locked"' not in client.get("/p/Roof%20Repair").text

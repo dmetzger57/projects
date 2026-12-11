@@ -2,13 +2,18 @@ import Foundation
 
 public let readmeName = "README.md"
 public let formatVersion = 1
-public let projectStatuses = ["idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "closed"]
+public let projectStatuses = ["idea", "backlog", "active", "blocked", "on-hold", "completed-on-hold", "archived", "closed"]
 /// Set automatically when the last open task is ticked. Mirrors projkit `COMPLETED_ON_HOLD`.
 public let completedOnHold = "completed-on-hold"
+/// Read-only: nothing about the project changes until it gets another status. Mirrors projkit `ARCHIVED`.
+public let archivedStatus = "archived"
+
+/// Why an archived project can't be changed. Mirrors projkit `archived_message`.
+public func archivedMessage(_ p: Project) -> String { "'\(p.title)' is archived: give it another status to change it" }
 
 /// How a status is shown ("on-hold" → "On Hold"); files keep the names. Mirrors projkit `STATUS_LABELS`.
 public let projectStatusLabels = ["idea": "Idea", "backlog": "Backlog", "active": "Active", "blocked": "Blocked",
-                                  "on-hold": "On Hold", completedOnHold: "Completed – On Hold", "closed": "Closed",
+                                  "on-hold": "On Hold", completedOnHold: "Completed – On Hold", archivedStatus: "Archived", "closed": "Closed",
                                   "legacy": "Legacy"]
 
 public func statusLabel(_ status: String) -> String { projectStatusLabels[status] ?? status }
@@ -153,6 +158,8 @@ public struct Project: Identifiable, Hashable, Sendable {
     public var title: String { fm["title"]?.string ?? folderName }
     public var area: String? { fm["area"]?.string }
     public var status: String { isLegacy ? "legacy" : (fm["status"]?.string ?? "active") }
+    /// Archived projects are read-only until they get another status.
+    public var isArchived: Bool { status == archivedStatus }
     public var created: String? { fm["created"]?.string }
     public var closedOn: String? { fm["closed"]?.string }
     public var tags: [String] { fm["tags"]?.list?.compactMap(\.string) ?? [] }

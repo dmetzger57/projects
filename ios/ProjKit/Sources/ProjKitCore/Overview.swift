@@ -4,7 +4,7 @@ import Foundation
 /// Same format as projkit `ops.parse_overview` / `format_overview` (see SPEC.md).
 public let overviewFileName = "0 - Overview.md"
 
-public let projectStatusOrder = ["active": 0, "blocked": 1, "on-hold": 2, "completed-on-hold": 3, "backlog": 4, "idea": 5, "closed": 6]
+public let projectStatusOrder = ["active": 0, "blocked": 1, "on-hold": 2, "completed-on-hold": 3, "backlog": 4, "idea": 5, "archived": 6, "closed": 7]
 
 public struct Overview: Sendable, Equatable {
     public static let defaultHead =
@@ -261,7 +261,7 @@ extension Ops {
         for p in projects where !names.contains(area(p)) { names.append(area(p)) }
         return ov.sortedAreas(names).flatMap { a in
             ov.sorted(projects.filter { area($0) == a }, area: a).compactMap { p -> OpenTaskGroup? in
-                guard !p.isLegacy, p.parseError == nil, p.status != "closed", !isClosed(p) else { return nil }
+                guard !p.isLegacy, p.parseError == nil, p.status != "closed", !p.isArchived, !isClosed(p) else { return nil }
                 let open = p.tasks.filter { !$0.done }
                 return open.isEmpty ? nil : OpenTaskGroup(area: a, project: p, tasks: open)
             }

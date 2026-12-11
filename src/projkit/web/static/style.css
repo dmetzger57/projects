@@ -177,6 +177,13 @@ button.link-quiet:hover { color: var(--text); }
 .s-idea { background: var(--info-soft); color: var(--info); }
 .s-blocked { background: var(--err-soft); color: var(--err); }
 .s-backlog { background: var(--surface-2); color: var(--muted); }
+.s-archived { background: var(--surface-2); color: var(--muted); font-style: italic; }
+/* an archived project is read-only: its editing controls are hidden (opening files and links still works;
+   the server refuses any change too) */
+.layout.locked button.x, .layout.locked button.btn, .layout.locked .handle, .layout.locked form,
+.layout.locked details:not(.archived-tasks) { display: none; }
+.layout.locked input[type=checkbox][hx-post] { pointer-events: none; }
+.locked-notice { margin-bottom: 14px; }
 .s-legacy, .sev-warn { background: var(--warn-soft); color: var(--warn); }
 .sev-error { background: var(--err-soft); color: var(--err); }
 .sev-info { background: var(--info-soft); color: var(--info); }
