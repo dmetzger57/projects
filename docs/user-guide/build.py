@@ -7,7 +7,7 @@
     make guide [NAME="Other"]                                  # the user guide and every technical note
 
 Front matter: product, title, subtitle, and optionally kicker (a line above the title on the cover, e.g.
-"Technical Note"), requires (the cover's Requires line) and output (the PDF's file name, next to the source).
+"Technical Note"), requires (the cover's Requires line), version (the cover's and headers' version, default: VERSION) and output (the PDF's file name, next to the source).
 
 The Markdown is the source (it also reads well on GitHub); this script adds a cover page, a contents page,
 print styling, running headers and page numbers, then has headless Google Chrome print it. The product name
@@ -88,6 +88,8 @@ strong { font-weight: 650; }
 ul, ol { margin: 0 0 10pt; padding-left: 20pt; }
 li { margin: 2pt 0; }
 li > ul { margin: 3pt 0 0; }
+li.check { list-style: none; position: relative; }
+li.check::before { content: "☐"; position: absolute; left: -1.25em; }
 table { width: 100%; border-collapse: collapse; margin: 6pt 0 14pt; font-size: 9.5pt; line-height: 1.45; }
 thead { display: table-header-group; }
 th { text-align: left; background: var(--tint); color: var(--accent); font-weight: 700; padding: 6pt 8pt;
@@ -132,6 +134,8 @@ def render(md_text: str) -> tuple[str, str]:
     # A paragraph holding just an image becomes a figure, its alt text the caption.
     body = re.sub(r'<p><img alt="([^"]*)" src="([^"]+)"\s*/?></p>',
                   r'<figure><img src="\2" alt="\1"><figcaption>\1</figcaption></figure>', body)
+    # "- ☐ text" items are a checklist: a printed box in place of the bullet.
+    body = re.sub(r"<li>☐\s*", '<li class="check">', body)
     body = re.sub(r"<blockquote>\s*<p><strong>Tip:</strong>", '<blockquote class="tip"><p><strong>Tip:</strong>', body)
     # Keep short tables (up to 8 rows) on one page rather than leaving a row or two over the page break.
     body = re.sub(r"<table>(.*?)</table>", lambda m: m.group(0) if m.group(1).count("<tr") > 9
@@ -149,7 +153,7 @@ def build(src_path: Path, name: str | None, out: Path | None) -> Path:
         product = name
     text = re.sub(r"^# .*\n", "", text, count=1, flags=re.M)        # the cover carries the title
     body, toc = render(text)
-    version = (REPO / "VERSION").read_text().strip()
+    version = meta.get("version") or (REPO / "VERSION").read_text().strip()
     title = meta.get("title", "User Guide")
     icon = base64.b64encode(ICON.read_bytes()).decode() if ICON.exists() else ""
     e = html.escape
