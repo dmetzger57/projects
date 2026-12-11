@@ -40,6 +40,7 @@ struct SettingsView: View {
     @State private var pickTarget: Target?
     @State private var showPicker = false
     @State private var receiptsOptions = false
+    @State private var projectsOptions = false
     @State private var otherLocations = false
 
     var body: some View {
@@ -73,8 +74,19 @@ struct SettingsView: View {
                 }
                 Section {
                     DisclosureGroup("Other Locations", isExpanded: $otherLocations) {
-                    folderRow("Projects", model.projectsRoot, target: .projects,
-                              note: model.projectsFromDocuments ? "in Documents" : nil)
+                    Button { projectsOptions = true } label: {
+                        folderLabel("Projects", model.projectsRoot.map { displayPath($0) + (model.projectsFromDocuments ? " (in Documents)" : "") })
+                    }
+                    .confirmationDialog("Where are your projects?", isPresented: $projectsOptions, titleVisibility: .visible) {
+                        if model.canUseDocumentsProjects {
+                            Button("Documents › Projects") { Task { await model.useDocumentsProjects() } }
+                        }
+                        Button("Choose a Folder…") { pick(.projects) }
+                    } message: {
+                        Text(model.documentsRoot == nil
+                             ? "Allow access to your Documents folder above to keep projects in Documents › Projects."
+                             : "Documents › Projects is created if it doesn't exist yet. The folder used now isn't changed or deleted.")
+                    }
                     Button { receiptsOptions = true } label: {
                         folderLabel("Receipts", model.receiptsInside ? "Inside Projects › \(internalReceiptsDirName)"
                                     : model.receiptsRoot.map { displayPath($0) + (model.receiptsFromDocuments ? " (in Documents)" : "") })
@@ -143,12 +155,6 @@ struct SettingsView: View {
     /// date-based for TestFlight).
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?" }
-
-    private func folderRow(_ label: String, _ url: URL?, target: Target, note: String? = nil) -> some View {
-        Button { pick(target) } label: {
-            folderLabel(label, url.map { displayPath($0) + (note.map { " (\($0))" } ?? "") })
-        }
-    }
 
     private func pick(_ target: Target) {
         pickTarget = target

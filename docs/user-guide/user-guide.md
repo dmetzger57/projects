@@ -248,7 +248,7 @@ check the **Folders** section. It normally has one line, **Access to … Documen
 
 | Setting | What it is |
 |---|---|
-| **Projects** | Documents › Projects, unless you chose another folder (e.g. one shared with you). |
+| **Projects** | Documents › Projects, unless you chose another folder (e.g. one shared with you). Choose **Documents › Projects** here to go back to the standard place: it's created if needed, and the other folder is left as it is. |
 | **Receipts** | Documents › Receipts if you have it, *Inside Projects*, or a folder of your own. |
 
 On iPhone and iPad, the same settings are in **Settings**, under the **More** tab.

@@ -76,7 +76,8 @@ camera or document scanner; add photos with Choose Photo, and receipts with Choo
 It's sandboxed, so on first launch it asks you to **allow access to your Documents folder**. It then uses
 Documents › Projects (created if missing) and Documents › Receipts, and opens Project Files from there; it
 remembers the access. A Projects or Receipts folder somewhere else (e.g. one shared with you) can be chosen
-instead, on the first screen or in Settings. Until Documents access is allowed, a banner reminds you to allow
+instead, on the first screen or in Settings (Other Locations › Projects › Documents › Projects switches back, creating
+the folder if needed and leaving the other one alone). Until Documents access is allowed, a banner reminds you to allow
 it in Settings.
 
 - `make install-mac`: Release build, signed with your Apple Development certificate, copied to

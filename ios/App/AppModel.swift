@@ -148,6 +148,32 @@ final class AppModel {
         return true
     }
 
+    /// Use Documents › Projects instead of a projects folder chosen on its own (e.g. one on another cloud
+    /// service): forgets that folder and creates Documents › Projects if missing (an empty one goes to setup).
+    /// The other folder itself isn't touched.
+    func useDocumentsProjects() async {
+        guard let docs = documentsRoot else {
+            errorMessage = "Allow access to your Documents folder first."
+            return
+        }
+        let projects = docs.appendingPathComponent(Self.projectsDirName)
+        if !Self.isDirectory(projects) {
+            do {
+                try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+            } catch {
+                errorMessage = "Couldn't create Documents › Projects: \(error.localizedDescription)"
+                return
+            }
+        }
+        pickedProjectsRoot = nil
+        UserDefaults.standard.removeObject(forKey: Self.projectsKey)
+        resolveFolders()
+        await reload()
+    }
+
+    /// Documents access is allowed but another projects folder is in use.
+    var canUseDocumentsProjects: Bool { documentsRoot != nil && !projectsFromDocuments }
+
     /// Use Documents › Receipts again instead of a folder chosen on its own or `3 - Receipts`.
     func useDocumentsReceipts() async {
         pickedReceiptsRoot = nil
