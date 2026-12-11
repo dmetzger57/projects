@@ -34,11 +34,13 @@ to just the name, or use the Collapse All / Expand All toolbar button (also in e
 dragging or long-press › Move (the same layout as the web overview) ·
 **Project:** status, goals (tap to tick off, long-press or right-click › Edit Goal to change the text, swipe to delete), a **Tasks** checklist (tap the box
 to tick, tap the text to edit, swipe or long-press to edit, move or delete; drag to reorder; long-press ›
-Attach File/Link to add files from iCloud Drive › Documents or URLs, tap one to open it; long-press › Add Note
+Attach File/Link to add files from iCloud Drive › Documents or URLs, or Import File to copy files or a whole
+folder into the project's own Documents folder, tap one to open it; long-press › Add Note
 for notes shown under the task, tap a note to edit it, long-press it to delete), notes, **Photos** (Take Photo with the camera or Choose from Photos, with a note; tap to view, touch and hold
 to edit the note or delete; long-press a task › Take Photo / Choose Photo for the task's own photos), editing
 Description, **Project Files** links to files in iCloud Drive › Documents or to URLs (browse or
-type a path, friendly names, Show Paths, tap to open), links, and receipts (scan with the camera, choose from Photos, or pick a file,
+type a path, friendly names, Show Paths, tap to open; **Import File…** copies picked files or folders into the
+project's Documents folder and links each one, so they move with the project), links, and receipts (scan with the camera, choose from Photos, or pick a file,
 preview, detach), rename, close and reopen, delete (Actions › Delete Project…, or long-press or right-click a project
 in the list or on the overview: the folder goes to the Trash or Recently Deleted), and the **Archived** status
 (read-only: a lock banner, editing hidden and Delete off until another status is chosen) · **Ideas:** add, delete, make into a project ·

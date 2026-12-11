@@ -406,3 +406,26 @@ def test_archived_project_is_read_only(client, ws):
     assert r.status_code == 400 and "is archived" in r.text and proj(ws).readme.read_text() == before
     r = client.post("/p/Roof%20Repair/status", data={"status": "active"}, headers=HX)
     assert r.status_code == 204 and 'class="layout locked"' not in client.get("/p/Roof%20Repair").text
+
+
+def test_import_files_web(client, ws):
+    url = "/p/Roof%20Repair"
+    p = proj(ws)
+    (p.dir / "Documents").mkdir(exist_ok=True)
+    assert 'data-import' in client.get(url).text
+    files = [("files", ("a.pdf", b"A", "application/pdf")), ("files", ("c.txt", b"C", "text/plain")),
+             ("files", ("x", b"x", "text/plain")), ("files", ("plan.pdf", b"P", "application/pdf"))]
+    r = client.post(f"{url}/files/import", files=files, headers=HX,
+                    data={"paths": ["Quotes/a.pdf", "Quotes/Old/c.txt", "Quotes/.git/x", "plan.pdf"]})
+    assert r.status_code == 200 and 'id="files"' in r.text
+    assert [f["target"] for f in proj(ws).files] == ["./Documents/Quotes/a.pdf", "./Documents/Quotes/Old/c.txt",
+                                                     "./Documents/plan.pdf"]
+    docs = proj(ws).dir / "Documents"
+    assert (docs / "Quotes" / "Old" / "c.txt").read_bytes() == b"C" and not (docs / "Quotes" / ".git").exists()
+    assert "file not found" not in client.get(url).text
+    ops.add_task(proj(ws), "Get quotes")
+    assert "Choose a Folder" in client.get(f"{url}/tasks?attach=1").text
+    r = client.post(f"{url}/tasks/1/files/import", files=[("files", ("plan.pdf", b"Q", "application/pdf"))], headers=HX)
+    assert r.status_code == 200 and proj(ws).tasks[0]["files"][0]["target"] == "./Documents/plan 2.pdf"
+    r = client.post(f"{url}/files/import", files=[("files", (".DS_Store", b"x", "text/plain"))], headers=HX)
+    assert r.status_code == 400                                   # nothing to import

@@ -553,11 +553,15 @@ public enum Ops {
         let a = try ensureArchive(ws)
         let photos = q.tasks.indices.contains(index) ? q.tasks[index].photos : []
         try checkPhotoMove(ws, photos, from: q.url, to: a.url)
+        let docs = taskDocs(q.tasks.indices.contains(index) ? q.tasks[index] : nil)
+        try checkDocMove(ws, docs, from: q.url, to: a.url)
         try editBody(ws, a) { body in
             let b = ReadmeBody.addTaskBlock(body, block)
             return try ReadmeBody.setTaskArchived(b, index: ReadmeBody.tasks(b).count - 1, date: date, from: p.folderName)
         }                                    // written before the original is removed: never lost
         try movePhotos(ws, photos, from: q.url, to: a.url)
+        let rest = try ReadmeBody.removeTask(q.document!.body, index: index)
+        try moveDocs(ws, docs, from: q.url, to: a.url, stillUsed: ReadmeBody.localDocRefs(rest))
         try editBody(ws, q) { try ReadmeBody.removeTask($0, index: index) }
         try pruneWeek(ws)                    // an archived task leaves the Week list
     }
@@ -609,11 +613,15 @@ public enum Ops {
         let block = try ReadmeBody.taskBlock(try fresh(ws, a).document!.body, index: index)
         let photos = tasks[index].photos
         try checkPhotoMove(ws, photos, from: a.url, to: p.url)
+        let docs = taskDocs(tasks[index])
+        try checkDocMove(ws, docs, from: a.url, to: p.url)
         try editBody(ws, p) { body in
             let b = ReadmeBody.addTaskBlock(body, block)
             return try settleLast(try ReadmeBody.setTaskArchived(b, index: ReadmeBody.tasks(b).count - 1, date: nil, from: nil))
         }
         try movePhotos(ws, photos, from: a.url, to: p.url)
+        let rest = try ReadmeBody.removeTask(try fresh(ws, a).document!.body, index: index)
+        try moveDocs(ws, docs, from: a.url, to: p.url, stillUsed: ReadmeBody.localDocRefs(rest))
         try editBody(ws, a) { try ReadmeBody.removeTask($0, index: index) }
         return ws.load(p.url)
     }
@@ -634,8 +642,12 @@ public enum Ops {
         let block = try ReadmeBody.taskBlock(q.document!.body, index: index)
         let photos = q.tasks.indices.contains(index) ? q.tasks[index].photos : []
         try checkPhotoMove(ws, photos, from: q.url, to: d.url)
+        let docs = taskDocs(q.tasks.indices.contains(index) ? q.tasks[index] : nil)
+        try checkDocMove(ws, docs, from: q.url, to: d.url)
         try editBody(ws, d) { try settleLast(ReadmeBody.addTaskBlock($0, block)) }   // written before the original is removed
         try movePhotos(ws, photos, from: q.url, to: d.url)
+        let rest = try ReadmeBody.removeTask(q.document!.body, index: index)
+        try moveDocs(ws, docs, from: q.url, to: d.url, stillUsed: ReadmeBody.localDocRefs(rest))
         try editBody(ws, q) { try ReadmeBody.removeTask($0, index: index) }
     }
 
@@ -883,13 +895,142 @@ public enum Ops {
         try editBody(ws, p) { try ReadmeBody.removeTaskNote($0, task: task, index: index) }
     }
 
-    /// Location of a "Documents/…" entry inside the user-picked Documents folder (nil for URLs
-    /// or anything escaping it).
-    public static func fileURL(_ f: ProjectFile, documentsRoot: URL?) -> URL? {
-        guard !f.isURL, let root = documentsRoot?.standardizedFileURL,
-              let t = try? ReadmeBody.checkFileTarget(f.target) else { return nil }
+    /// Location of a "Documents/…" entry inside the user-picked Documents folder, or of a "./Documents/…"
+    /// entry inside `project` (the folder of its README). Nil for URLs or anything escaping those folders.
+    public static func fileURL(_ f: ProjectFile, project: URL? = nil, documentsRoot: URL?) -> URL? {
+        guard !f.isURL, let t = try? ReadmeBody.checkFileTarget(f.target) else { return nil }
+        if ReadmeBody.isLocalTarget(t) {
+            guard let docs = project?.appendingPathComponent(docsDirName).standardizedFileURL else { return nil }
+            let u = docs.appendingPathComponent(String(t.dropFirst(ReadmeBody.localDocs.count))).standardizedFileURL
+            return u.path.hasPrefix(docs.path + "/") ? u : nil
+        }
+        guard let root = documentsRoot?.standardizedFileURL else { return nil }
         let u = root.appendingPathComponent(String(t.dropFirst("Documents/".count))).standardizedFileURL
         return u.path.hasPrefix(root.path + "/") ? u : nil
+    }
+
+    // MARK: import (copies in the project's own Documents/ folder; removing a link keeps the copy)
+
+    public static let docsDirName = "Documents"
+
+    /// Every visible file in `folder` with its path relative to it: entries A-Z (ignoring case), a folder's
+    /// files where the folder sorts.
+    static func visibleFiles(_ ws: Workspace, _ folder: URL, prefix: String = "") throws -> [(URL, String)] {
+        let kids = try ws.fs.children(of: folder)
+            .sorted { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }
+        var out: [(URL, String)] = []
+        for c in kids {
+            let name = c.lastPathComponent
+            if ws.fs.isDirectory(c) { out += try visibleFiles(ws, c, prefix: "\(prefix)\(name)/") }
+            else { out.append((c, prefix + name)) }
+        }
+        return out
+    }
+
+    /// Copies files and folders into the project's Documents/ folder and links each copied file
+    /// ("./Documents/…"), in Project Files or under `task`. A folder keeps its structure; hidden files are
+    /// skipped; a name already in Documents/ gets " 2", " 3"…. Returns the new entries. Mirrors projkit `import_files`.
+    @discardableResult
+    public static func importFiles(_ ws: Workspace, _ p: Project, _ sources: [URL], task: Int? = nil) throws -> [ProjectFile] {
+        try checkEditable(ws, p)
+        let q = try fresh(ws, p)
+        if let task, !q.tasks.indices.contains(task) { throw OpError("no task #\(task + 1)") }
+        let docs = q.url.appendingPathComponent(docsDirName)
+        var taken = Set((ws.fs.isDirectory(docs) ? try ws.fs.children(of: docs) : []).map { $0.lastPathComponent.lowercased() })
+        var plan: [(URL, String)] = []
+        for src in sources where !src.lastPathComponent.hasPrefix(".") {
+            let top: String
+            if ws.fs.isDirectory(src) {
+                top = ReadmeBody.uniqueImportName(src.lastPathComponent, taken: taken, isDirectory: true)
+                plan += try visibleFiles(ws, src).map { ($0.0, "\(top)/\($0.1)") }
+            } else if ws.fs.exists(src) {
+                top = ReadmeBody.uniqueImportName(src.lastPathComponent, taken: taken)
+                plan.append((src, top))
+            } else {
+                throw OpError("not found: \(src.path)")
+            }
+            taken.insert(top.lowercased())
+        }
+        guard !plan.isEmpty else { throw OpError("nothing to import: no files found") }
+        var copied: [URL] = []
+        do {
+            for (f, rel) in plan {
+                let dst = docs.appendingPathComponent(rel)
+                try makeDirectories(ws, dst.deletingLastPathComponent())
+                try ws.fs.copy(f, to: dst)
+                copied.append(dst)
+            }
+            try editBody(ws, q) { body in
+                try plan.reduce(body) { b, item in
+                    let target = ReadmeBody.localDocs + item.1
+                    if let task { return try ReadmeBody.addTaskFile(b, task: task, name: nil, target: target) }
+                    return try ReadmeBody.addFile(b, name: nil, target: target)
+                }
+            }
+        } catch {
+            for d in copied { try? ws.fs.removeItem(d) }
+            throw error
+        }
+        let r = ws.load(q.url)
+        return Array((task.map { r.tasks[$0].files } ?? r.files).suffix(plan.count))
+    }
+
+    /// Creates `dir` and any missing parents.
+    static func makeDirectories(_ ws: Workspace, _ dir: URL) throws {
+        if ws.fs.isDirectory(dir) { return }
+        try makeDirectories(ws, dir.deletingLastPathComponent())
+        try ws.fs.createDirectory(dir)
+    }
+
+    static func taskDocs(_ t: ProjectTask?) -> [String] {
+        (t?.files ?? []).filter { ReadmeBody.isLocalTarget($0.target) }.map { String($0.target.dropFirst(ReadmeBody.localDocs.count)) }
+    }
+
+    static func sameFile(_ ws: Workspace, _ a: URL, _ b: URL) -> Bool {
+        guard let x = try? ws.fs.readData(a), let y = try? ws.fs.readData(b) else { return false }
+        return x == y
+    }
+
+    /// Refuses when a different file already has the path at the destination (the same file is fine).
+    static func checkDocMove(_ ws: Workspace, _ docs: [String], from src: URL, to dst: URL) throws {
+        for d in docs {
+            let s = src.appendingPathComponent(docsDirName).appendingPathComponent(d)
+            let t = dst.appendingPathComponent(docsDirName).appendingPathComponent(d)
+            if ws.fs.exists(t), ws.fs.exists(s), !sameFile(ws, s, t) {
+                throw OpError("\(dst.lastPathComponent)/\(docsDirName)/\(d) already exists")
+            }
+        }
+    }
+
+    /// Moves a task's imported files along with the task, keeping their paths; a file another link left
+    /// behind still uses is copied instead, and one already at the destination isn't copied again.
+    /// Folders left with nothing visible are removed. Mirrors projkit `_move_docs`.
+    static func moveDocs(_ ws: Workspace, _ docs: [String], from src: URL, to dst: URL, stillUsed: Set<String>) throws {
+        let root = src.appendingPathComponent(docsDirName).standardizedFileURL
+        for d in docs {
+            let s = src.appendingPathComponent(docsDirName).appendingPathComponent(d)
+            let t = dst.appendingPathComponent(docsDirName).appendingPathComponent(d)
+            guard ws.fs.exists(s), !ws.fs.isDirectory(s) else { continue }
+            if stillUsed.contains(d) {
+                if !ws.fs.exists(t) {
+                    try makeDirectories(ws, t.deletingLastPathComponent())
+                    try ws.fs.copy(s, to: t)
+                }
+                continue
+            }
+            if ws.fs.exists(t) {
+                try ws.fs.removeItem(s)              // the same file is already there (checked before)
+            } else {
+                try makeDirectories(ws, t.deletingLastPathComponent())
+                try ws.fs.move(s, to: t)
+            }
+            var folder = s.deletingLastPathComponent().standardizedFileURL
+            while folder.path != root.path, folder.path.hasPrefix(root.path + "/"), ws.fs.isDirectory(folder),
+                  (try? ws.fs.children(of: folder))?.isEmpty == true {
+                try ws.fs.removeItem(folder)
+                folder = folder.deletingLastPathComponent().standardizedFileURL
+            }
+        }
     }
 
     // MARK: goals

@@ -19,7 +19,7 @@ Projbook handles the things you add to a project or task in one of two ways:
   writes down *where the file is*, and the file stays exactly where you keep it. Nothing is copied, so a
   link takes up no extra storage. But if you later move, rename or delete that file, the link stops
   working.
-- **Copied:** **photos** and **scanned receipts**. Projbook saves a new file of its own, and it lives
+- **Copied:** **photos**, **imported files** and **scanned receipts**. Projbook saves a new file of its own, and it lives
   inside folders that Projbook looks after. These files use storage, and they travel with the project.
   What you do in your photo library afterwards doesn't affect them.
 
@@ -28,6 +28,7 @@ Projbook handles the things you add to a project or task in one of two ways:
 | **Project File** (a document for the whole project) | Linked | Wherever you keep it, in your **Documents** folder | None |
 | **Task attachment** (**Attach File**) | Linked | Wherever you keep it, in your **Documents** folder | None |
 | **Link to a web page** | Linked | On the web | None |
+| **Imported file** (**Import File**, project or task) | Copied | The project's own **Documents** folder | One full copy of each file |
 | **Photo** (project or task), from the camera or your photo library | Copied | The project's own **Photos** folder | One scaled-down copy of each photo |
 | **Receipt** chosen with **Choose File** | Linked | Wherever you keep it, in your **Documents** folder | None |
 | **Receipt** from the scanner or **Choose from Photos** | Copied (a new file) | Your **Receipts** folder | One new file |
@@ -138,24 +139,43 @@ whatever storage those folders are in:
 - A deleted project goes to the Trash or *Recently Deleted*, so its photos still use space until that is
   emptied.
 
+## Copied files: imported files
+
+**Import File** (in Project Files, or on a task next to **Attach File**) copies the files you choose into
+the project's own **Documents** folder and adds a link to each copy. Choose several files at once, or a
+folder: the folder is copied with its subfolders (hidden files such as `.DS_Store` are left out), and every
+file in it gets its own link. If a file or folder of that name is already in the project's Documents
+folder, the copy gets a number: `quote.pdf` becomes `quote 2.pdf`.
+
+The link to an imported copy is written relative to the project, as `./Documents/quote.pdf`, so:
+
+- **It travels with the project.** Rename, close, reopen or move the project to another area and the
+  links keep working. Archive a task, restore it or move it to another project, and its imported files
+  go with it (a file that another link in the project still uses is copied instead of moved).
+- **It works on every device and when shared**, because the file is inside the projects folder. No
+  Documents folder access is needed to open it.
+- **It's independent of the original.** Changing or deleting the file you imported from doesn't affect
+  the copy, and the copy uses storage of its own.
+- **Removing a link keeps the copy.** Unlike photos, imported files are never deleted by Projbook; delete
+  them yourself in the project's Documents folder if you no longer need them.
+
 ## What your actions inside Projbook do
 
 | You do this in Projbook | Effect on files |
 |---|---|
-| Remove a Project File, attachment or receipt | Only the link is removed. **The file itself is not touched.** |
+| Remove a Project File, attachment or receipt | Only the link is removed. **The file itself is not touched**, imported copies included. |
 | Delete a photo | The photo file is deleted from the project's Photos folder. |
-| Delete a task | Its photo files are deleted. Its linked files are not touched. |
-| Archive a task, or restore it | Its photos move to `0 - Archive/Photos` and back. Links come along unchanged. |
-| Move a task to another project | Its photos move to the other project's Photos folder. Links come along unchanged. |
+| Delete a task | Its photo files are deleted. Its linked and imported files are not touched. |
+| Archive a task, or restore it | Its photos move to `0 - Archive/Photos` and back, its imported files to `0 - Archive/Documents` and back. Links come along unchanged. |
+| Move a task to another project | Its photos and imported files move to the other project's Photos and Documents folders. Links come along unchanged. |
 | Copy a task to Today | Only the task's text is copied. No files are copied. |
 | Rename, close or reopen a project | The project's folder is renamed or moved, with its photos inside it. Links to files **outside** the project keep working. See the warning below for files **inside** it. |
 | Delete a project | The project's whole folder, with its photos and anything else you put in it, goes to the Trash (Mac) or *Recently Deleted* (iPhone and iPad), where you can put it back. Linked files elsewhere and receipt files are not touched. |
 
-> **Warning:** Every project folder has an empty **Documents** subfolder, and you can keep files there.
-> But if you **link** to a file there, its address includes the project's folder name and area. Renaming,
-> closing, reopening or deleting the project changes that address, and the link stops working. For
-> documents you link, a stable place outside your projects folder (such as **Documents › House › Manuals**)
-> is safer. If you do keep them in the project, edit the link after the project moves.
+> **Warning:** Every project folder has a **Documents** subfolder. Use **Import File** to put files there:
+> those links are relative to the project and keep working when it moves. If you instead **link** (Attach
+> File, Add File) to a file there, its address includes the project's folder name and area, and renaming,
+> closing, reopening or deleting the project breaks the link until you edit it.
 
 ## What your actions outside Projbook do
 
@@ -190,7 +210,7 @@ correct anything for you.
 When you share a projects folder with other people (see the *Where Your Projects Live* technical note),
 here's what they get:
 
-- **Photos are shared**, because they're inside the projects folder.
+- **Photos and imported files are shared**, because they're inside the projects folder.
 - **Receipts are shared** if your Receipts folder is **Inside Projects**.
 - **Linked documents are not shared** automatically. Everyone sees the link, but each device looks for the
   file in **its own** Documents folder. Someone else can open it only if they have the same file at the

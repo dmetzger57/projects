@@ -604,7 +604,7 @@ def task_open(project: str, task: str, attachment: str = typer.Argument("1"),
     """Open a task's attachment (default: the first) in its default app or browser."""
     p = _pick(_ws(root, receipts), project)
     t = p.tasks[_run(ops._task_index, p, task)]
-    _run(ops.open_file_entry, t["files"][_run(ops._task_file_index, t, attachment)])
+    _run(ops.open_file_entry, t["files"][_run(ops._task_file_index, t, attachment)], p.dir)
 
 
 today_app = typer.Typer(invoke_without_command=True,
@@ -1189,7 +1189,7 @@ def photo_open(project: str, photo: str = typer.Argument("1"), task: Optional[st
 
 
 file_app = typer.Typer(no_args_is_help=True,
-                       help="Manage Project Files links (files under ~/Documents or URLs; refer by number or name).")
+                       help="Manage Project Files links (files under ~/Documents, copies imported into the project, or URLs; refer by number or name).")
 app.add_typer(file_app, name="file")
 
 
@@ -1199,7 +1199,7 @@ def file_ls(project: str, paths: bool = typer.Option(False, "--paths", "-p", hel
     p = _pick(_ws(root, receipts), project)
     for i, f in enumerate(p.files, 1):
         icon = "🔗" if f["kind"] == "url" else "📄"
-        full = f["target"] if f["kind"] == "url" else str(ops.resolve_file(f["target"]))
+        full = f["target"] if f["kind"] == "url" else str(ops.resolve_file(f["target"], base=p.dir))
         extra = f"  [dim]{full}[/]" if paths else ""
         console.print(f"{i:3}. {icon} {f['name']}{extra}", highlight=False)
     if not p.files:
@@ -1213,9 +1213,23 @@ def file_add(project: str, target: str = typer.Argument(..., help="Documents/…
     """Add a link to a file under ~/Documents or to a URL."""
     p = _pick(_ws(root, receipts), project)
     f = _run(ops.add_file, p, target, name)
-    if f["kind"] == "file" and not ops.resolve_file(f["target"]).exists():
+    if f["kind"] == "file" and not ops.resolve_file(f["target"], base=p.dir).exists():
         console.print(f"[yellow]note: {f['target']} does not exist (yet)[/]")
     console.print(f"[green]added[/] {f['name']}  [dim]{f['target']}[/]", highlight=False)
+
+
+@file_app.command("import")
+def file_import(project: str,
+                paths: list[Path] = typer.Argument(..., help="Files and/or folders to copy in"),
+                task: Optional[str] = typer.Option(None, "--task", "-t", help="Attach to this task (number or text) instead of Project Files"),
+                root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
+    """Copy files or folders into the project's own Documents/ folder and link each copied file.
+    Folders keep their structure (hidden files skipped). Removing a link later keeps the copy."""
+    p = _pick(_ws(root, receipts), project)
+    added = _run(ops.import_files, p, [x.expanduser() for x in paths], task)
+    for f in added:
+        console.print(f"[green]imported[/] {f['name']}  [dim]{f['target']}[/]", highlight=False)
+    console.print(f"[dim]{len(added)} file{'s' if len(added) != 1 else ''} copied into {p.title}/Documents[/]", highlight=False)
 
 
 @file_app.command("edit")
@@ -1237,7 +1251,7 @@ def file_rm(project: str, entry: str, root: Optional[Path] = RootOpt, receipts: 
 def file_open(project: str, entry: str, root: Optional[Path] = RootOpt, receipts: Optional[Path] = ReceiptsOpt):
     """Open the file (default app) or URL (browser)."""
     p = _pick(_ws(root, receipts), project)
-    _run(ops.open_file_entry, p.files[_run(ops._file_index, p, entry)])
+    _run(ops.open_file_entry, p.files[_run(ops._file_index, p, entry)], p.dir)
 
 
 link_app = typer.Typer(no_args_is_help=True, help="Manage links.")

@@ -780,13 +780,29 @@ def is_url(target: str) -> bool:
     return bool(URL_SCHEME_RE.match(target))
 
 
+# An imported copy lives in the project's own Documents/ folder and is linked relative to the project
+# folder (like photos): "./Documents/quote.pdf". Everything else is relative to the home folder.
+LOCAL_DOCS = "./Documents/"
+DOCS_DIR = "Documents"
+
+
+def is_local_target(target: str) -> bool:
+    return target.startswith(LOCAL_DOCS)
+
+
 def check_file_target(target: str) -> str:
-    """A stored target is a URL or a path relative to the home folder starting 'Documents/'."""
+    """A stored target is a URL, a path relative to the home folder starting 'Documents/', or a path
+    in the project's own Documents/ folder starting './Documents/'."""
     t = target.strip()
     if not t or any(c in t for c in "<>\n\r"):
         raise OpError(f"invalid link target: {target!r}")
     if is_url(t):
         return t
+    if is_local_target(t):
+        rest = t[len(LOCAL_DOCS):].rstrip("/")
+        if not rest or any(part in ("..", ".", "") for part in rest.split("/")):
+            raise OpError(f"not a path in the project's Documents folder: {t!r}")
+        return LOCAL_DOCS + rest
     if not t.startswith("Documents/") or len(t) <= len("Documents/"):
         raise OpError(f"file paths must be under Documents/ (got {t!r})")
     if any(part in ("..", ".") for part in t.split("/")):
@@ -879,10 +895,20 @@ def normalize_file_path(raw: str, home: Path | None = None) -> str:
     return check_file_target(t)
 
 
-def resolve_file(target: str, home: Path | None = None) -> Path:
-    """Absolute path of a 'Documents/…' target (refuses anything outside ~/Documents)."""
+def resolve_file(target: str, home: Path | None = None, base: Path | None = None) -> Path:
+    """Absolute path of a 'Documents/…' target (refuses anything outside ~/Documents), or of a
+    './Documents/…' target inside the project folder `base`."""
+    t = check_file_target(target)
+    if is_local_target(t):
+        if base is None:
+            raise OpError(f"{t} is in a project's own folder")
+        docs = (base / DOCS_DIR).resolve()
+        p = (base / t[len("./"):]).resolve()
+        if not p.is_relative_to(docs):
+            raise OpError(f"not in the project's Documents folder: {target}")
+        return p
     home = (home or Path.home()).resolve()
-    p = (home / check_file_target(target)).resolve()
+    p = (home / t).resolve()
     if not p.is_relative_to(home / "Documents"):
         raise OpError(f"not under ~/Documents: {target}")
     return p
@@ -1003,6 +1029,129 @@ def remove_task_file(p: Project, task: str, ref: str) -> dict:
     p.body = body_remove_task_file(p.body, i, j)
     p.save()
     return f
+
+
+# ---- import: copies of files and folders in the project's own Documents/ folder ----
+# Removing a link never deletes the copy. Mirrors ProjKit `Ops.importFiles`.
+
+def unique_import_name(name: str, taken: set[str], is_dir: bool = False) -> str:
+    """`name`, or 'name 2.ext', 'name 3.ext'… when it's in `taken` (lowercased names). Same as ProjKit
+    `ReadmeBody.uniqueImportName`."""
+    if name.lower() not in taken:
+        return name
+    stem, ext = name, ""
+    if not is_dir and "." in name.lstrip("."):
+        stem, ext = name.rsplit(".", 1)
+        ext = "." + ext
+    n = 2
+    while f"{stem} {n}{ext}".lower() in taken:
+        n += 1
+    return f"{stem} {n}{ext}"
+
+
+def _visible_files(folder: Path, prefix: str = "") -> list[tuple[Path, str]]:
+    """(file, path relative to `folder`) for every visible file: entries A-Z (ignoring case), a folder's
+    files where the folder sorts."""
+    out = []
+    for c in sorted((c for c in folder.iterdir() if not c.name.startswith(".")), key=lambda c: c.name.casefold()):
+        if c.is_dir():
+            out += _visible_files(c, f"{prefix}{c.name}/")
+        elif c.is_file():
+            out.append((c, prefix + c.name))
+    return out
+
+
+def import_files(p: Project, sources: list[Path], task: str | None = None) -> list[dict]:
+    """Copies files and folders into the project's Documents/ folder and links each copied file
+    ('./Documents/…'), in Project Files or under `task`. A folder keeps its structure; hidden files
+    are skipped; a name already in Documents/ gets ' 2', ' 3'…. Returns the new entries."""
+    check_editable(p)
+    i = None if task is None else _task_index(p, task)
+    docs = p.dir / DOCS_DIR
+    taken = {c.name.lower() for c in docs.iterdir()} if docs.is_dir() else set()
+    plan: list[tuple[Path, str]] = []
+    for src in sources:
+        if src.name.startswith("."):
+            continue
+        if src.is_dir():
+            top = unique_import_name(src.name, taken, is_dir=True)
+            plan += [(f, f"{top}/{rel}") for f, rel in _visible_files(src)]
+        elif src.is_file():
+            top = unique_import_name(src.name, taken)
+            plan.append((src, top))
+        else:
+            raise OpError(f"not found: {src}")
+        taken.add(top.lower())
+    if not plan:
+        raise OpError("nothing to import: no files found")
+    copied = []
+    try:
+        for f, rel in plan:
+            dst = docs / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dst)
+            copied.append(dst)
+        body = p.body
+        for _, rel in plan:
+            target = LOCAL_DOCS + rel
+            body = body_add_file(body, None, target) if i is None else body_add_task_file(body, i, None, target)
+        p.body = body
+        p.save()
+    except Exception:
+        for d in copied:
+            d.unlink(missing_ok=True)
+        raise
+    return p.files[-len(plan):] if i is None else p.tasks[i]["files"][-len(plan):]
+
+
+def local_doc_refs(body: str) -> set[str]:
+    """Paths in Documents/ that some link of the README points at ('./Documents/a.pdf' -> 'a.pdf')."""
+    out = set()
+    for ln in body.splitlines():
+        f = parse_file_line(ln.lstrip(" \t"))
+        if f and is_local_target(f["target"]):
+            out.add(f["target"][len(LOCAL_DOCS):].rstrip("/"))
+    return out
+
+
+def _task_docs(t: dict) -> list[str]:
+    return [f["target"][len(LOCAL_DOCS):] for f in t["files"] if is_local_target(f["target"])]
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    return a.is_file() and b.is_file() and a.read_bytes() == b.read_bytes()
+
+
+def _check_doc_move(docs: list[str], src: Path, dst: Path) -> None:
+    """Refuses when a different file already has the path at the destination (the same file is fine)."""
+    for d in docs:
+        s, t = src / DOCS_DIR / d, dst / DOCS_DIR / d
+        if t.exists() and s.exists() and not _same_file(s, t):
+            raise OpError(f"{dst.name}/{DOCS_DIR}/{d} already exists")
+
+
+def _move_docs(docs: list[str], src: Path, dst: Path, still_used: set[str]) -> None:
+    """Moves a task's imported files along with the task, keeping their paths; a file another link
+    left behind still uses is copied instead, and one already at the destination isn't copied again.
+    Folders left with nothing visible are removed."""
+    for d in docs:
+        s, t = src / DOCS_DIR / d, dst / DOCS_DIR / d
+        if not s.is_file():
+            continue
+        if d in still_used:
+            if not t.exists():
+                t.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(s, t)
+            continue
+        if t.exists():
+            s.unlink()                       # the same file is already there (checked before)
+        else:
+            t.parent.mkdir(parents=True, exist_ok=True)
+            s.rename(t)
+        folder, root = s.parent, src / DOCS_DIR
+        while folder != root and folder.is_dir() and not any(not c.name.startswith(".") for c in folder.iterdir()):
+            shutil.rmtree(folder)
+            folder = folder.parent
 
 
 # ---- photos ("- ![note](<Photos/file.jpg>)": under "## Photos", or indented under a task) ----
@@ -1303,9 +1452,9 @@ def remove_task_note(p: Project, task: str, ref: str) -> str:
     return n
 
 
-def open_file_entry(entry: dict) -> None:
-    """Open a Project Files entry on this Mac (default app / browser)."""
-    target = entry["target"] if entry["kind"] == "url" else str(resolve_file(entry["target"]))
+def open_file_entry(entry: dict, base: Path | None = None) -> None:
+    """Open a Project Files entry on this Mac (default app / browser); `base` is the project folder."""
+    target = entry["target"] if entry["kind"] == "url" else str(resolve_file(entry["target"], base=base))
     if entry["kind"] == "file" and not Path(target).exists():
         raise OpError(f"file not found: {target}")
     r = subprocess.run(["open", target], capture_output=True, text=True)
@@ -2156,9 +2305,12 @@ def archive_task(ws: Workspace, p: Project, ref: str, date: dt.date | None = Non
     a.body = body_set_task_archived(body, len(task_blocks(body.split("\n"))) - 1,
                                     (date or _today()).isoformat(), p.folder_name)
     _check_photo_move(p.tasks[i]["photos"], p.dir, a.dir)
+    docs = _task_docs(p.tasks[i])
+    _check_doc_move(docs, p.dir, a.dir)
     a.save()                                 # written before the original is removed: never lost
     _move_photos(p.tasks[i]["photos"], p.dir, a.dir)
     p.body = body_remove_task(p.body, i)
+    _move_docs(docs, p.dir, a.dir, local_doc_refs(p.body))
     p.save()
     prune_week(ws)                           # an archived task leaves the Week list
     return a.tasks[-1]
@@ -2219,9 +2371,12 @@ def restore_task(ws: Workspace, ref: str) -> tuple[dict, Project]:
     p.body, j = body_settle_task(body_set_task_archived(body, _task_count(body) - 1, None, None),
                                  _task_count(body) - 1)
     _check_photo_move(t["photos"], a.dir, p.dir)
+    docs = _task_docs(t)
+    _check_doc_move(docs, a.dir, p.dir)
     p.save()
     _move_photos(t["photos"], a.dir, p.dir)
     a.body = body_remove_task(a.body, i)
+    _move_docs(docs, a.dir, p.dir, local_doc_refs(a.body))
     a.save()
     return p.tasks[j], p
 
@@ -2240,11 +2395,14 @@ def move_task_to(ws: Workspace, p: Project, ref: str, dest: Project) -> dict:
     i = _task_index(p, ref)
     photos = p.tasks[i]["photos"]
     _check_photo_move(photos, p.dir, dest.dir)
+    docs = _task_docs(p.tasks[i])
+    _check_doc_move(docs, p.dir, dest.dir)
     body = body_add_task_block(dest.body, body_task_block(p.body, i))
     dest.body, j = body_settle_task(body, _task_count(body) - 1)
     dest.save()                              # written before the original is removed: never lost
     _move_photos(photos, p.dir, dest.dir)
     p.body = body_remove_task(p.body, i)
+    _move_docs(docs, p.dir, dest.dir, local_doc_refs(p.body))
     p.save()
     return dest.tasks[j]
 

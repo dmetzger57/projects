@@ -835,11 +835,27 @@ public enum ReadmeBody {
             .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// A stored target is a URL or a path relative to the home folder starting "Documents/".
+    /// An imported copy lives in the project's own Documents/ folder and is linked relative to the project
+    /// folder (like photos): "./Documents/quote.pdf". Everything else is relative to the home folder.
+    public static let localDocs = "./Documents/"
+
+    public static func isLocalTarget(_ target: String) -> Bool { target.hasPrefix(localDocs) }
+
+    /// A stored target is a URL, a path relative to the home folder starting "Documents/", or a path in
+    /// the project's own Documents/ folder starting "./Documents/".
     public static func checkFileTarget(_ target: String) throws -> String {
         let t = target.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty || t.contains(where: { "<>\n\r".contains($0) }) { throw OpError("invalid link target: \(target)") }
         if isURL(t) { return t }
+        if isLocalTarget(t) {
+            var rest = String(t.dropFirst(localDocs.count))
+            while rest.hasSuffix("/") { rest.removeLast() }
+            if rest.isEmpty || rest.split(separator: "/", omittingEmptySubsequences: false)
+                .contains(where: { $0 == ".." || $0 == "." || $0.isEmpty }) {
+                throw OpError("not a path in the project's Documents folder: \(t)")
+            }
+            return localDocs + rest
+        }
         guard t.hasPrefix("Documents/"), t.count > "Documents/".count else {
             throw OpError("file paths must be under Documents/ (got \(t))")
         }
@@ -934,6 +950,33 @@ public enum ReadmeBody {
         }
         if t.hasPrefix("/") { throw OpError("file must be inside your Documents folder: \(t)") }
         return try checkFileTarget(t)
+    }
+
+    /// `name`, or "name 2.ext", "name 3.ext"… when it's in `taken` (lowercased names). Same as projkit
+    /// `unique_import_name`.
+    public static func uniqueImportName(_ name: String, taken: Set<String>, isDirectory: Bool = false) -> String {
+        if !taken.contains(name.lowercased()) { return name }
+        var stem = name, ext = ""
+        if !isDirectory, name.drop(while: { $0 == "." }).contains("."), let dot = name.lastIndex(of: ".") {
+            stem = String(name[..<dot]); ext = String(name[dot...])
+        }
+        var n = 2
+        while taken.contains("\(stem) \(n)\(ext)".lowercased()) { n += 1 }
+        return "\(stem) \(n)\(ext)"
+    }
+
+    /// Paths in Documents/ that some link of the README points at ("./Documents/a.pdf" → "a.pdf").
+    public static func localDocRefs(_ body: String) -> Set<String> {
+        var out = Set<String>()
+        for line in body.components(separatedBy: "\n") {
+            let t = String(line.drop(while: { $0 == " " || $0 == "\t" }))
+            if let f = parseFileLine(t), isLocalTarget(f.target) {
+                var rest = String(f.target.dropFirst(localDocs.count))
+                while rest.hasSuffix("/") { rest.removeLast() }
+                out.insert(rest)
+            }
+        }
+        return out
     }
 
     public static let editableSections = ["Description", "Project Files"]

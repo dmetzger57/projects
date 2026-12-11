@@ -18,7 +18,7 @@ $PROJ_ROOT (default ~/Documents/Projects)
 │                                people without ~/Documents/Receipts; same <year>/ layout)
 └── <Area>/<Project>/
     ├── README.md                required
-    ├── Documents/               required
+    ├── Documents/               required: the project's own files (imported copies, see Project Files)
     ├── Photos/                  optional: photos added to the project or its tasks (created on first use)
     └── Receipts/                required (may stay empty; receipts are referenced, see below)
 ```
@@ -104,10 +104,11 @@ Rules:
   the status back. Indented, non-blank lines directly under a task
   are its details: moving or deleting a task moves or deletes them with it. List order is the file order,
   so reordering moves lines. A task's attachments are detail lines that are indented Project Files links
-  (`  - [Friendly name](<Documents/…>)` or `  - [Name](https://…)`, same target rules as Project Files below);
-  writers indent them two spaces and add new ones after the task's last attachment (else at the end of its
-  detail lines), and a new task goes after the last task's detail lines. Files are referenced by path, never
-  copied; `proj lint` reports attachments pointing at missing files as L014. Every other detail line is a
+  (`  - [Friendly name](<Documents/…>)`, `  - [Name](<./Documents/…>)` or `  - [Name](https://…)`, same target
+  rules as Project Files below); writers indent them two spaces and add new ones after the task's last
+  attachment (else at the end of its detail lines), and a new task goes after the last task's detail lines.
+  Files are referenced by path; only importing copies them (see Project Files); `proj lint` reports
+  attachments pointing at missing files as L014. Every other detail line is a
   task note, shown indented below the task: its text is the line without indentation and without a leading
   `- ` or `* `. Writers store a note as one line `  - text` (newlines folded to spaces), add new ones after
   the task's last note (else directly under the task line), and refuse a note that would read as an attachment. Goals (front matter) are longer-term outcomes;
@@ -179,18 +180,30 @@ Rules:
 - **Moving a task to another project:** the task line with all its detail lines (notes, attachments, photos)
   goes unchanged to the end of the other project's tasks (closed projects included), written there before
   it is removed from the first project. Its photo files move to the other project's `Photos/` (same paths);
-  if a file of that name is already there, the move is refused. The link id stays, so a copy in Today keeps
+  if a file of that name is already there, the move is refused. Its imported files (`./Documents/…`
+  attachments) go along the same way, and also when a task is archived (to `0 - Archive/Documents/`) or
+  restored: same paths, refused only when a different file has the path there (an identical one is fine);
+  a file another link left behind still points at is copied rather than moved, and folders left with no
+  visible files are removed. The link id stays, so a copy in Today keeps
   syncing. Today and Archive tasks can't be moved this way.
 - Unknown front-matter keys must be preserved (forward compatibility).
 
 - Project Files entries are Markdown links on their own line: `- [Friendly name](<target>)`. The target is
-  either a URL (`scheme://…`) or a file path relative to the home folder that starts with `Documents/`
-  (so it resolves to ~/Documents on the Mac and iCloud Drive › Documents on the iPhone). File targets are
+  a URL (`scheme://…`), a file path relative to the home folder that starts with `Documents/`
+  (so it resolves to ~/Documents on the Mac and iCloud Drive › Documents on the iPhone), or a path in the
+  project's own `Documents/` folder that starts with `./Documents/`, relative to the folder of the README
+  (so it moves with the project: rename, close, another area, a shared projects folder). File targets are
   always written in angle brackets; URLs only when they contain spaces or parentheses. Names never contain
   `[` or `]` (writers replace them with parentheses); an empty name defaults to the file name without its
   extension, or the URL's host without `www.`. Targets must not contain `<`, `>`, `..` segments or line
   breaks. Other lines in the section are free text and are kept. `proj lint` reports links to missing
   files as L014.
+- **Importing** copies files or folders into the project's `Documents/` folder and adds a `./Documents/…`
+  link per copied file, after the last Project Files entry or the task's last attachment, named by default.
+  A folder keeps its structure (`./Documents/Quotes/Old/c.txt`); hidden files and folders are skipped; files
+  are listed A–Z ignoring case, a folder's files where the folder sorts. A top-level name already in
+  `Documents/` (ignoring case) gets ` 2`, ` 3`… before its extension (folders: at the end):
+  `quote.pdf` → `quote 2.pdf`. Removing a link, or the task, leaves the copy in place.
 
 Optional keys written by tools:
 - `migrated_from: Readme.pages` — set by `proj migrate`; the original is kept as `Readme.legacy.pages`.

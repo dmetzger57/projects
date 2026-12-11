@@ -135,7 +135,7 @@ def _check_meta(ws: Workspace, p: Project, template_goals: set[str]) -> list[Iss
     for entry in p.files:
         if entry["kind"] == "file":
             try:
-                missing = not resolve_file(entry["target"]).exists()
+                missing = not resolve_file(entry["target"], base=p.dir).exists()
             except OpError as e:
                 add("L014", "warn", f"Project Files link '{entry['name']}': {e}")
                 continue
@@ -146,7 +146,7 @@ def _check_meta(ws: Workspace, p: Project, template_goals: set[str]) -> list[Iss
             if entry["kind"] != "file":
                 continue
             try:
-                missing = not resolve_file(entry["target"]).exists()
+                missing = not resolve_file(entry["target"], base=p.dir).exists()
             except OpError as e:
                 add("L014", "warn", f"task #{n} attachment '{entry['name']}': {e}")
                 continue

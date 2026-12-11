@@ -88,6 +88,8 @@ struct ProjectDetailView: View {
     @State private var receiptPhoto: PhotoRequest?          // "Choose from Photos" for a receipt
     @State private var preview: URL?
     @State private var fileSheet: FileSheet?
+    @State private var importingFiles = false
+    @State private var importTask: Int?                    // "Import File…": the task, or nil for Project Files
     @AppStorage("showPaths") private var showPaths = false
     @Environment(\.openURL) private var openURL
     @State private var renaming = false
@@ -110,6 +112,21 @@ struct ProjectDetailView: View {
         if let p = model.project(folder) {
             ScrollViewReader { proxy in
                 content(p)
+                    // its own background view: a second importer on the same view doesn't present
+                    .background {
+                        Color.clear.fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item, .folder],
+                                                 allowsMultipleSelection: true) { result in
+                            let task = importTask
+                            importTask = nil
+                            switch result {
+                            case let .success(urls) where !urls.isEmpty:
+                                Task { await model.importFiles(urls, into: p, task: task) }
+                            case let .failure(e):
+                                model.errorMessage = "Couldn't import: \(e.localizedDescription)"
+                            default: break
+                            }
+                        }
+                    }
                     // here, not in projectContent: Today's task rows offer "Add Reminder…" too
                     .sheet(item: $remindingTask) { t in ReminderSheet(task: t, project: p) }
                     .sheet(item: $schedulingTask) { t in ScheduleSheet(task: t, project: p) }
@@ -1000,6 +1017,9 @@ struct ProjectDetailView: View {
                         Button { fileSheet = FileSheet(mode: .add, isLink: false, task: t.index) } label: {
                             Label("Attach File…", systemImage: "paperclip")
                         }
+                        Button { importTask = t.index; importingFiles = true } label: {
+                            Label("Import File…", systemImage: "square.and.arrow.down")
+                        }
                         Button { fileSheet = FileSheet(mode: .add, isLink: true, task: t.index) } label: {
                             Label("Attach Link…", systemImage: "link.badge.plus")
                         }
@@ -1140,6 +1160,7 @@ struct ProjectDetailView: View {
             }
             if !p.isArchived { Menu {
                 Button { fileSheet = FileSheet(mode: .add, isLink: false) } label: { Label("Add File…", systemImage: "doc.badge.plus") }
+                Button { importTask = nil; importingFiles = true } label: { Label("Import File…", systemImage: "square.and.arrow.down") }
                 Button { fileSheet = FileSheet(mode: .add, isLink: true) } label: { Label("Add Link…", systemImage: "link.badge.plus") }
                 Divider()
                 Button { edit = TextEdit(kind: .section("Project Files"), initial: p.section("Project Files") ?? "") } label: {
@@ -1170,8 +1191,8 @@ struct ProjectDetailView: View {
             if let u = URL(string: f.target) { openURL(u) } else { model.errorMessage = "Not a valid URL: \(f.target)" }
             return
         }
-        guard let url = model.fileURL(for: f) else {
-            if model.documentsRoot == nil {
+        guard let url = model.fileURL(for: f, in: model.project(folder)?.url) else {
+            if model.documentsRoot == nil && !ReadmeBody.isLocalTarget(f.target) {
                 pendingOpen = f              // ask for the Documents folder, then open
             } else {
                 model.errorMessage = "Can't open \(f.target)"
@@ -1196,10 +1217,13 @@ struct ProjectDetailView: View {
 
     /// Full location as the user sees it in the Files app.
     private func displayPath(_ f: ProjectFile) -> String {
+        if ReadmeBody.isLocalTarget(f.target) {          // an imported copy, inside the project's folder
+            return ([folder] + f.target.dropFirst(2).split(separator: "/").map(String.init)).joined(separator: " › ")
+        }
         #if os(macOS)
-        f.isURL ? f.target : "~/" + f.target
+        return f.isURL ? f.target : "~/" + f.target
         #else
-        f.isURL ? f.target : "iCloud Drive › " + f.target.split(separator: "/").joined(separator: " › ")
+        return f.isURL ? f.target : "iCloud Drive › " + f.target.split(separator: "/").joined(separator: " › ")
         #endif
     }
 

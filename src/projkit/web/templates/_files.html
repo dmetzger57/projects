@@ -65,4 +65,18 @@
       <div class="row-end"><button class="btn primary">Add</button></div>
     </form>
   </details>
+  <details>
+    <summary>Import files</summary>
+    <form class="stack import-form" hx-post="{{ url }}/files/import" hx-encoding="multipart/form-data"
+          hx-target="#files" hx-swap="outerHTML" data-import>
+      <span class="muted small">Import copies files into this project’s Documents folder (a folder keeps its structure).</span>
+      <div class="add-row">
+        <label class="btn">Choose Files…<input type="file" multiple hidden data-import-files></label>
+        <label class="btn">Choose a Folder…<input type="file" webkitdirectory hidden data-import-files></label>
+        <span class="muted small" data-import-summary>Nothing chosen</span>
+      </div>
+      <div data-import-paths></div>
+      <div class="row-end"><button class="btn primary" disabled>Import</button></div>
+    </form>
+  </details>
 </section>

@@ -204,6 +204,21 @@
       if (note === null) return;
       htmx.ajax("POST", btn.dataset.url, {values: {note}, target: btn.dataset.target, swap: "outerHTML"});
     });
+    // ---- Import: send each chosen file's path inside a chosen folder, so the folder keeps its structure ----
+    document.addEventListener("change", e => {
+      if (!e.target.matches?.("[data-import-files]")) return;
+      const form = e.target.closest("form"), inputs = [...form.querySelectorAll("[data-import-files]")];
+      inputs.forEach(i => i.name = i.files.length ? "files" : "");   // an empty input would send an empty part
+      const files = inputs.flatMap(i => [...i.files]);
+      const box = form.querySelector("[data-import-paths]");
+      box.replaceChildren(...files.map(f => Object.assign(document.createElement("input"),
+        {type: "hidden", name: "paths", value: f.webkitRelativePath || f.name})));
+      const folders = new Set(files.filter(f => f.webkitRelativePath).map(f => f.webkitRelativePath.split("/")[0]));
+      form.querySelector("[data-import-summary]").textContent = files.length
+        ? `${files.length} file${files.length == 1 ? "" : "s"}` + (folders.size ? ` (in ${[...folders].join(", ")})` : "")
+        : "Nothing chosen";
+      form.querySelector("button.primary").disabled = !files.length;
+    });
     // ---- Project Files: browse ~/Documents, pick a path, show/hide actual paths ----
     function loadBrowser(box, path) {
       htmx.ajax("GET", "/browse?path=" + encodeURIComponent(path), {target: box, swap: "innerHTML"});

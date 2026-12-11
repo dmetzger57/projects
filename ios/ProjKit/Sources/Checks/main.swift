@@ -1201,5 +1201,113 @@ test("an archived project is read-only") {      // same steps as tests/test_ops.
     eq(ws.load(p.url).tasks.map { "\($0.text) \($0.done)" }, ["Hire roofer false", "Order shingles false", "Get quotes true"])
 }
 
+// Same steps as tests/test_import.py.
+test("import: local targets and unique names") {
+    eq(try ReadmeBody.checkFileTarget("./Documents/a b.pdf"), "./Documents/a b.pdf")
+    eq(try ReadmeBody.checkFileTarget("./Documents/Q/a.pdf/"), "./Documents/Q/a.pdf")
+    for bad in ["./Documents/", "./Documents/../x", "./Documents/a//b", "./Documents/./a", "./Photos/a.jpg", "./a"] {
+        check((try? ReadmeBody.checkFileTarget(bad)) == nil, "refused \(bad)")
+    }
+    eq(ReadmeBody.defaultFileName("./Documents/Q/a b.pdf"), "a b")
+    eq(try ReadmeBody.formatFileLine(name: nil, target: "./Documents/a.pdf"), "- [a](<./Documents/a.pdf>)")
+    let taken: Set<String> = ["quote.pdf", "quote 2.pdf", "plans"]
+    eq(ReadmeBody.uniqueImportName("Quote.pdf", taken: taken), "Quote 3.pdf")
+    eq(ReadmeBody.uniqueImportName("new.pdf", taken: taken), "new.pdf")
+    eq(ReadmeBody.uniqueImportName("Plans", taken: taken, isDirectory: true), "Plans 2")
+    eq(ReadmeBody.uniqueImportName("plans", taken: ["plans"]), "plans 2")
+    eq(ReadmeBody.uniqueImportName("v1.2", taken: ["v1.2"], isDirectory: true), "v1.2 2")
+}
+
+/// Quotes/{b.pdf, a.pdf, .DS_Store, Old/c.txt, .git/x} plus a loose "plan v1.2.pdf", in a new folder.
+func importSource() throws -> URL {
+    let fm = FileManager.default
+    let base = fm.temporaryDirectory.appendingPathComponent("projkit-in-\(UUID().uuidString)")
+    let q = base.appendingPathComponent("Quotes")
+    try fm.createDirectory(at: q.appendingPathComponent("Old"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: q.appendingPathComponent(".git"), withIntermediateDirectories: true)
+    for (path, text) in [("b.pdf", "B"), ("a.pdf", "A"), (".DS_Store", "x"), ("Old/c.txt", "C"), (".git/x", "x")] {
+        try Data(text.utf8).write(to: q.appendingPathComponent(path))
+    }
+    try Data("P".utf8).write(to: base.appendingPathComponent("plan v1.2.pdf"))
+    return base
+}
+
+func importWorkspace() throws -> (Workspace, URL) {
+    let ws = try tempWorkspace()
+    for name in ["Roof", "Shed"] { _ = try Ops.newProject(ws, title: name, area: "House") }
+    try Ops.addTask(ws, named(ws, "Roof"), "Get quotes")
+    return (ws, try importSource())
+}
+
+func named(_ ws: Workspace, _ title: String) -> Project { ws.projects().first { $0.title == title }! }
+
+func exists(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.path) }
+
+test("import: a file and a folder") {
+    let (ws, src) = try importWorkspace()
+    let added = try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("plan v1.2.pdf"), src.appendingPathComponent("Quotes")])
+    eq(added.map(\.target), ["./Documents/plan v1.2.pdf", "./Documents/Quotes/a.pdf",
+                             "./Documents/Quotes/b.pdf", "./Documents/Quotes/Old/c.txt"])
+    let p = named(ws, "Roof")
+    check(p.document!.body.contains("\n## Project Files\n- [plan v1.2](<./Documents/plan v1.2.pdf>)\n- [a](<./Documents/Quotes/a.pdf>)\n"), "links")
+    let docs = p.url.appendingPathComponent("Documents")
+    eq(try String(contentsOf: docs.appendingPathComponent("Quotes/Old/c.txt"), encoding: .utf8), "C")
+    check(!exists(docs.appendingPathComponent("Quotes/.DS_Store")) && !exists(docs.appendingPathComponent("Quotes/.git")), "hidden skipped")
+    check(exists(src.appendingPathComponent("Quotes/a.pdf")), "copied, not moved")
+    eq(Ops.fileURL(p.files[1], project: p.url, documentsRoot: nil)?.path, docs.appendingPathComponent("Quotes/a.pdf").standardizedFileURL.path)
+    eq(Ops.fileURL(p.files[1], documentsRoot: URL(fileURLWithPath: "/tmp/Documents")), nil)
+    let again = try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("plan v1.2.pdf"), src.appendingPathComponent("Quotes")])
+    eq(Array(again.map(\.target).prefix(2)), ["./Documents/plan v1.2 2.pdf", "./Documents/Quotes 2/a.pdf"])
+}
+
+test("import: to a task; removing the link keeps the copy") {
+    let (ws, src) = try importWorkspace()
+    let added = try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("Quotes/a.pdf")], task: 0)
+    eq(added.map { "\($0.name) \($0.target)" }, ["a ./Documents/a.pdf"])
+    let p = named(ws, "Roof")
+    check(p.document!.body.contains("- [ ] Get quotes\n  - [a](<./Documents/a.pdf>)\n"), "attached")
+    try Ops.removeTaskFile(ws, p, task: 0, index: 0)
+    check(exists(p.url.appendingPathComponent("Documents/a.pdf")), "copy kept")
+}
+
+test("import: refuses nothing, missing, archived") {
+    let (ws, src) = try importWorkspace()
+    let empty = src.appendingPathComponent("empty")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    check((try? Ops.importFiles(ws, named(ws, "Roof"), [empty])) == nil, "empty folder")
+    check((try? Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("missing.pdf")])) == nil, "missing")
+    try Ops.setStatus(ws, named(ws, "Roof"), "archived")
+    check((try? Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("plan v1.2.pdf")])) == nil, "archived")
+    check(!exists(named(ws, "Roof").url.appendingPathComponent("Documents/plan v1.2.pdf")), "nothing copied")
+}
+
+test("import: files move with their task") {
+    let (ws, src) = try importWorkspace()
+    try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("Quotes")], task: 0)
+    try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("plan v1.2.pdf")], task: 0)
+    try Ops.addFile(ws, named(ws, "Roof"), target: "./Documents/plan v1.2.pdf", name: nil)   // also linked by the project
+    let roofDocs = named(ws, "Roof").url.appendingPathComponent("Documents")
+    try Ops.archiveTask(ws, named(ws, "Roof"), index: 0, date: "2026-12-11")
+    let aDocs = ws.archive()!.url.appendingPathComponent("Documents")
+    check(exists(aDocs.appendingPathComponent("Quotes/Old/c.txt")) && !exists(roofDocs.appendingPathComponent("Quotes")), "archived with the task")
+    check(exists(aDocs.appendingPathComponent("plan v1.2.pdf")) && exists(roofDocs.appendingPathComponent("plan v1.2.pdf")), "still linked: copied")
+    try Ops.restoreTask(ws, index: 0)                      // plan v1.2.pdf is the same file: no conflict
+    check(exists(roofDocs.appendingPathComponent("Quotes/a.pdf")) && !exists(aDocs.appendingPathComponent("Quotes")), "restored")
+    check(!exists(aDocs.appendingPathComponent("plan v1.2.pdf")), "same file not kept twice")
+    try Ops.moveTaskTo(ws, named(ws, "Roof"), index: 0, to: named(ws, "Shed"))
+    let shed = named(ws, "Shed")
+    eq(try String(contentsOf: shed.url.appendingPathComponent("Documents/Quotes/b.pdf"), encoding: .utf8), "B")
+    check(!exists(roofDocs.appendingPathComponent("Quotes")), "moved")
+}
+
+test("import: move refuses when a different file is there") {
+    let (ws, src) = try importWorkspace()
+    try Ops.importFiles(ws, named(ws, "Roof"), [src.appendingPathComponent("Quotes/a.pdf")], task: 0)
+    try Ops.importFiles(ws, named(ws, "Shed"), [src.appendingPathComponent("Quotes/a.pdf")])
+    try Data("changed".utf8).write(to: named(ws, "Shed").url.appendingPathComponent("Documents/a.pdf"))
+    check((try? Ops.moveTaskTo(ws, named(ws, "Roof"), index: 0, to: named(ws, "Shed"))) == nil, "refused")
+    eq(named(ws, "Roof").tasks[0].files.map(\.target), ["./Documents/a.pdf"])
+}
+
 print("\n\(passed) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

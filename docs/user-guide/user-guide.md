@@ -126,7 +126,7 @@ receipts. A project page in the app brings all of these together:
 | **Tasks** | The to-do checklist: the concrete next steps. Tasks can have their own notes, attachments, photos, a scheduled date and a reminder. |
 | **Notes** | A dated journal. Each note is filed under the day you wrote it. |
 | **Photos** | Pictures from the camera or your photo library, each with an optional caption. |
-| **Project Files** | Links to documents elsewhere in iCloud Drive (manuals, plans, quotes) or to web pages. The files themselves are never moved or copied. |
+| **Project Files** | Links to documents elsewhere in iCloud Drive (manuals, plans, quotes) or to web pages, which are never moved or copied, and to files you **import**: copies kept in the project's own Documents folder. |
 | **Links** | Web addresses related to the project. |
 | **Receipts** | What you've spent, with vendor, amount and date, linked to the receipt file. The Overview shows each project's total. |
 
@@ -301,7 +301,8 @@ Type each step into the **Tasks** section: *Measure the space*, *Buy lumber*, *O
 - **Tick** a task by tapping its box. Done tasks move to the bottom of the list.
 - **Edit** a task by tapping its text; **reorder** by dragging.
 - **Touch and hold** a task for more: **Add Note** (details shown under the task), **Attach File** or
-  **Attach Link** (a quote, a product page), **Take Photo** or **Choose Photo**, **Move to Project…**,
+  **Attach Link** (a quote, a product page), **Import File** (copies files or a folder into the project),
+  **Take Photo** or **Choose Photo**, **Move to Project…**,
   **Archive** and **Delete**.
 
 When you tick the last open task, Projbook sets the project to **Completed – On Hold**, so it's clear the
@@ -314,12 +315,16 @@ plan is done.
 - **Photos:** **Take Photo** with the camera or **Choose from Photos**, with an optional caption.
 - **Project Files:** link documents that live elsewhere in iCloud Drive › Documents, such as a planting plan
   or a manual, or a web address. Tap one to open it.
+- **Import File:** copy files, or a whole folder, into the project itself (its **Documents** folder), for
+  example a contractor's quotes from your Downloads. Choose any number of files or a folder; a folder keeps
+  its subfolders, and every file gets its own link. Imported copies travel with the project and with their
+  task, and removing a link keeps the copy.
 - **Receipts:** **Add Receipt** and **Scan Document** with the camera (iPhone and iPad), **Choose from
   Photos**, or **Choose File** for a receipt you already have. Enter the vendor and amount; the project's
   total appears on the Overview.
 
-> **Note:** Photos and scanned receipts are saved as new files inside your projects folder. Project Files
-> and receipts you choose from iCloud Drive are *linked*: the original file stays where it is.
+> **Note:** Photos, scanned receipts and imported files are saved as new files inside your projects folder.
+> Project Files and receipts you choose from iCloud Drive are *linked*: the original file stays where it is.
 
 ### Finish the project
 

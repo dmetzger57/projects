@@ -131,6 +131,8 @@ proj photo ls|note|rm|open roof <photo> [-t <task>]                 # web: Photo
 proj link add web https://… -t "Docs"
 proj file add photo "Documents/Manuals/scanner.pdf" -n "Scanner manual"   # Project Files link
 proj file add photo https://docs.google.com/… -n "Plan"                    # …or a URL
+proj file import photo ~/Downloads/quote.pdf ~/Desktop/Scans               # copy into the project's Documents/
+                                                                           #   (folders keep their structure); --task <task>
 proj file ls|edit|rm|open photo <entry>   # ls --paths shows targets
 proj receipt add roof ~/Documents/Receipts/2026/inv.pdf -$ 412.50 -v Lowes   # records the path; no copy
 proj receipt import roof ~/Desktop/IMG_0042.jpg -$ 19.99 -v "Home Depot"    # a photo: copied to Receipts/<year>/<date> Home Depot.jpg

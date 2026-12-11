@@ -201,10 +201,22 @@ final class AppModel {
         UserDefaults.standard.set(all, forKey: Self.fileBookmarksKey)
     }
 
-    /// Where a Project Files entry lives on this phone: a remembered bookmark, else inside the Documents folder.
-    func fileURL(for f: ProjectFile) -> URL? {
+    /// Where a Project Files entry lives on this device: an imported copy inside `project` (the folder of its
+    /// README), else a remembered bookmark, else inside the Documents folder.
+    func fileURL(for f: ProjectFile, in project: URL?) -> URL? {
         guard !f.isURL else { return nil }
+        if ReadmeBody.isLocalTarget(f.target) { return Ops.fileURL(f, project: project, documentsRoot: nil) }
         return bookmarkedFile(f.target) ?? Ops.fileURL(f, documentsRoot: documentsRoot)
+    }
+
+    /// Copies picked files and folders into the project's Documents folder and links them (Project Files,
+    /// or the task's attachments). Picked items are only readable while their security scope is open.
+    func importFiles(_ urls: [URL], into p: Project, task: Int?) async {
+        await perform { ws in
+            let scoped = urls.map { $0.startAccessingSecurityScopedResource() }
+            defer { for (u, s) in zip(urls, scoped) where s { u.stopAccessingSecurityScopedResource() } }
+            try Ops.importFiles(ws, p, urls, task: task)
+        }
     }
 
     /// Where a receipt lives on this phone: a remembered bookmark, else the Documents or Receipts folder.

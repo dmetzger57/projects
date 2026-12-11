@@ -209,6 +209,17 @@
             <button class="btn small primary">Attach</button>
           </div>
         </form>
+        <form class="stack import-form" hx-post="{{ url }}/tasks/{{ n }}/files/import" hx-encoding="multipart/form-data"
+          hx-target="#tasks" hx-swap="outerHTML" data-import>
+      <span class="muted small">Import copies files into this project’s Documents folder (a folder keeps its structure).</span>
+      <div class="add-row">
+        <label class="btn small">Choose Files…<input type="file" multiple hidden data-import-files></label>
+        <label class="btn small">Choose a Folder…<input type="file" webkitdirectory hidden data-import-files></label>
+        <span class="muted small" data-import-summary>Nothing chosen</span>
+      </div>
+      <div data-import-paths></div>
+      <div class="row-end"><button class="btn small primary" disabled>Import</button></div>
+    </form>
         {% endif %}
       </div>
       {% if is_week %}
@@ -245,7 +256,7 @@
       <button class="x edit" title="Add a photo" aria-label="Add a photo to “{{ t.text }}”"
               hx-get="{{ url }}/tasks?photo={{ n }}" hx-target="#tasks" hx-swap="outerHTML">📷</button>
       {% endif %}
-      <button class="x edit" title="Attach a file or link" aria-label="Attach a file or link to “{{ t.text }}”"
+      <button class="x edit" title="Attach or import a file, or a link" aria-label="Attach or import a file, or a link, for “{{ t.text }}”"
               hx-get="{{ url }}/tasks?attach={{ n }}" hx-target="#tasks" hx-swap="outerHTML">📎</button>
       <button class="x edit" title="Edit task" aria-label="Edit task"
               hx-get="{{ url }}/tasks?edit={{ loop.index }}" hx-target="#tasks" hx-swap="outerHTML">✎</button>

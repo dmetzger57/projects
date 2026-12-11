@@ -376,8 +376,8 @@ def create_app(ws: Workspace) -> FastAPI:
     def _project_ctx(p: Project) -> dict:
         return dict(p=p, url=purl(p), card=card(p), areas=ws.areas(), closed=ws.is_in_closed(p),
                     notes=list(reversed(p.notes)), today=dt.date.today().isoformat(),
-                    files=files_info(p.files), file_edit=None,
-                    task_files=[files_info(t["files"]) for t in p.tasks], task_attach=None,
+                    files=files_info(p.files, p.dir), file_edit=None,
+                    task_files=[files_info(t["files"], p.dir) for t in p.tasks], task_attach=None,
                     task_note_add=None, task_note_edit=None, task_photo_add=None,
                     photo_url=lambda path: f"{purl(p)}/photo/{quote(path.split('/', 1)[1], safe='')}",
                     **_today_ctx(p))
@@ -418,7 +418,7 @@ def create_app(ws: Workspace) -> FastAPI:
         rows = []
         for i, t in items:
             q = existing.get((t["from"] or "").lower())
-            rows.append(dict(n=i + 1, t=t, files=files_info(t["files"]),
+            rows.append(dict(n=i + 1, t=t, files=files_info(t["files"], a.dir),
                              project_url=purl(q) if q else None, project_closed=bool(q and ws.is_in_closed(q))))
         return page(request, "archive.html", nav="archive", rows=rows, names=names, project=project,
                     since=since, sort=sort, since_opts=ARCHIVE_SINCE, sort_opts=ARCHIVE_SORTS,
@@ -440,14 +440,15 @@ def create_app(ws: Workspace) -> FastAPI:
         ops.remove_task(a, str(n))
         return _refresh()
 
-    def files_info(entries: list[dict]) -> list[dict]:
-        """Link entries plus whether the file exists and its full path (for display)."""
+    def files_info(entries: list[dict], base: Path) -> list[dict]:
+        """Link entries plus whether the file exists and its full path (for display); `base` is the
+        folder of their README (imported copies are inside it)."""
         out = []
         for f in entries:
             exists, full = True, f["target"]
             if f["kind"] == "file":
                 try:
-                    path = ops.resolve_file(f["target"])
+                    path = ops.resolve_file(f["target"], base=base)
                     exists, full = path.exists(), str(path)
                 except ops.OpError:
                     exists = False
@@ -612,7 +613,47 @@ def create_app(ws: Workspace) -> FastAPI:
         ops.remove_task_note(p, str(n), str(m))
         return tasks_partial(request, p)
 
-    # task attachments: links to files under ~/Documents or URLs (referenced, never copied)
+    # ---- import: uploaded files/folders copied into the project's Documents/ folder and linked ----
+    MAX_IMPORT = 1024 * 1024 * 1024
+
+    async def _import(p: Project, files: list[UploadFile], paths: list[str], task: str | None) -> list[dict]:
+        """Saves the uploads under a temporary folder by their relative paths (a picked folder's
+        structure; `paths` from the page, else the file names), then imports its top-level entries."""
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base, tops, total = Path(tmp), [], 0
+            for i, f in enumerate(files):
+                rel = (paths[i] if i < len(paths) else "") or f.filename or ""
+                parts = [x for x in rel.replace("\\", "/").split("/") if x not in ("", ".", "..")]
+                if not parts or any(x.startswith(".") for x in parts):
+                    continue
+                dst = base.joinpath(*parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with dst.open("wb") as out:
+                    shutil.copyfileobj(f.file, out)
+                total += dst.stat().st_size
+                if total > MAX_IMPORT:
+                    raise HTTPException(413, "That's more than 1 GB to import at once.")
+                if parts[0] not in tops:
+                    tops.append(parts[0])
+            return ops.import_files(p, [base / t for t in tops], task)
+
+    @app.post("/p/{key}/files/import")
+    async def file_import(request: Request, key: str, files: list[UploadFile] = File(...), paths: list[str] = Form([])):
+        p = get_project(key)
+        await _import(p, files, paths, None)
+        return files_partial(request, p)
+
+    @app.post("/p/{key}/tasks/{n}/files/import")
+    async def task_file_import(request: Request, key: str, n: int, files: list[UploadFile] = File(...),
+                               paths: list[str] = Form([])):
+        p = get_project(key)
+        await _import(p, files, paths, str(n))
+        return tasks_partial(request, p)
+
+    # task attachments: links to files under ~/Documents or URLs (referenced, never copied),
+    # or to copies imported into the project's Documents/ folder
     @app.post("/p/{key}/tasks/{n}/files")
     def task_file_add(request: Request, key: str, n: int, target: str = Form(...), name: str = Form("")):
         p = get_project(key)
@@ -631,7 +672,7 @@ def create_app(ws: Workspace) -> FastAPI:
         tasks = p.tasks
         if not 0 < n <= len(tasks) or not 0 < m <= len(tasks[n - 1]["files"]):
             raise ops.OpError(f"no attachment #{m} on task #{n}")
-        ops.open_file_entry(tasks[n - 1]["files"][m - 1])
+        ops.open_file_entry(tasks[n - 1]["files"][m - 1], p.dir)
         return Response(status_code=204)
 
     @app.post("/p/{key}/tasks")
@@ -850,7 +891,7 @@ def create_app(ws: Workspace) -> FastAPI:
         files = p.files
         if not 0 < n <= len(files):
             raise ops.OpError(f"no project file #{n}")
-        ops.open_file_entry(files[n - 1])
+        ops.open_file_entry(files[n - 1], p.dir)
         return Response(status_code=204)
 
     @app.get("/browse", response_class=HTMLResponse)
