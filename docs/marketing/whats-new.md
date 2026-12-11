@@ -2,8 +2,8 @@
 product: Projbook
 kicker: Release Notes
 title: What's New
-subtitle: Changes since TestFlight version 0.3.0 · December 11, 2026
-version: Next build after 0.3.0
+subtitle: Version 0.4.0: changes since 0.3.0 · December 11, 2026
+version: 0.4.0
 requires: iOS / iPadOS 17 or later · macOS 15 or later
 output: Projbook-Whats-New.pdf
 ---
